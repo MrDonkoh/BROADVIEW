@@ -12,7 +12,7 @@ import { asc, eq } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import type { AuthorizerSlot, RoleId, SessionUser } from "@/types/database";
 import { canAccessOfficeRecord } from "@/lib/server/rbac";
-import { generateTemporaryPassword, hashPasswordScrypt } from "@/lib/server/crypto-auth";
+import { generateTemporaryPassword, hashPasswordScrypt, verifyPasswordScrypt } from "@/lib/server/crypto-auth";
 import * as tenantSchema from "../../../db/tenant-schema/schema";
 import { auditLogs, offices, users } from "../../../db/tenant-schema/schema";
 
@@ -436,6 +436,58 @@ export async function resetStaffPassword(db: TenantDb, actor: SessionUser, staff
   });
 
   return { ok: true, staff, temporaryPassword };
+}
+
+export type ChangeOwnPasswordResult = { ok: true; staff: StaffRow } | { ok: false; status: number; message: string };
+
+/**
+ * Self-service password change — the tenant-Postgres equivalent of the
+ * legacy JSON-store's changeUserPassword(), used both for a voluntary
+ * change and to clear a temporary password's mustChangePassword flag
+ * (hence no canManageStaff gate: any active user may change their own
+ * password, that's the whole point).
+ */
+export async function changeOwnPassword(
+  db: TenantDb,
+  uid: string,
+  currentPassword: string,
+  newPassword: string
+): Promise<ChangeOwnPasswordResult> {
+  const [existing] = await db.select().from(users).where(eq(users.id, uid)).limit(1);
+  if (!existing || existing.status !== "ACTIVE") {
+    return { ok: false, status: 400, message: "Active staff account not found." };
+  }
+  if (!verifyPasswordScrypt(currentPassword, existing.passwordHash)) {
+    return { ok: false, status: 400, message: "Current password verification failed." };
+  }
+  if (newPassword.length < 8) {
+    return { ok: false, status: 400, message: "New password must be at least 8 characters long." };
+  }
+  if (newPassword === currentPassword) {
+    return { ok: false, status: 400, message: "New password must differ from your temporary or current password." };
+  }
+  if (!/[A-Z]/.test(newPassword) || !/[a-z]/.test(newPassword) || !/[0-9]/.test(newPassword)) {
+    return { ok: false, status: 400, message: "New password must include uppercase, lowercase, and numeric characters." };
+  }
+
+  const now = new Date();
+  const [staff] = await db
+    .update(users)
+    .set({ passwordHash: hashPasswordScrypt(newPassword), mustChangePassword: false, passwordChangedAt: now, updatedAt: now })
+    .where(eq(users.id, uid))
+    .returning();
+
+  await db.insert(auditLogs).values({
+    id: genId("audit"),
+    actorId: uid,
+    actionType: "PASSWORD_CHANGED",
+    targetType: "staff",
+    targetId: uid,
+    detail: { mustChangePasswordCleared: true },
+    createdAt: now,
+  });
+
+  return { ok: true, staff };
 }
 
 export type DeactivateStaffResult = { ok: true; staff: StaffRow } | { ok: false; status: number; message: string };
