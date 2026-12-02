@@ -1,0 +1,1 @@
+ALTER TABLE "collections" ADD CONSTRAINT "collections_offline_id_unique" UNIQUE("offline_id");

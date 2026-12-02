@@ -262,6 +262,10 @@ export interface RecordPaymentInput {
   gpsLat?: number | null;
   gpsLng?: number | null;
   receiptPrefix?: string;
+  offlineId?: string | null;
+  // Offline-synced entries land as PENDING_REVIEW until an office user verifies them (see
+  // src/app/api/offline/payment/route.ts); every other caller keeps the default POSTED status.
+  reviewStatus?: "POSTED" | "PENDING_REVIEW";
 }
 
 export type RecordPaymentResult =
@@ -317,8 +321,8 @@ export async function recordPayment(db: TenantDb, user: SessionUser, input: Reco
     gpsLng: input.gpsLng != null ? String(input.gpsLng) : null,
     recordedById: user.uid,
     collectedAt: now,
-    reviewStatus: "POSTED" as const,
-    offlineId: null,
+    reviewStatus: input.reviewStatus ?? ("POSTED" as const),
+    offlineId: input.offlineId ?? null,
   };
   const [insertedCollection] = await db.insert(collections).values(collection).returning();
 
@@ -360,6 +364,7 @@ export interface RecordOfficeReceiptInput {
   method: CollectionMethod;
   momoProvider?: string | null;
   momoReference?: string | null;
+  offlineId?: string | null;
 }
 
 export type RecordOfficeReceiptResult =
@@ -412,7 +417,7 @@ export async function recordOfficeReceipt(db: TenantDb, user: SessionUser, input
     recordedById: user.uid,
     collectedAt: now,
     reviewStatus: "POSTED" as const,
-    offlineId: null,
+    offlineId: input.offlineId ?? null,
   };
 
   let insertedCollection: CollectionRow;

@@ -1,58 +1,75 @@
 export const maxDuration = 60;
 export const dynamic = "force-dynamic";
 import { NextRequest, NextResponse } from "next/server";
-import { confirmDocumentBinaryStorageCommitted, uploadDocumentRecord } from "@/lib/server/db";
-import { writeToLocalVault } from "@/lib/server/storage/local-vault";
-import type { DocumentCategory } from "@/types/database";
+import { and, eq } from "drizzle-orm";
+import { randomBytes } from "crypto";
+import { withTenantContext } from "@/lib/tenant/resolve";
+import { getTenantDb } from "@/lib/tenant/db";
+import { uploadDocument } from "@/lib/tenant/documents";
 import { requireUser } from "../../ledger/_shared";
+import { auditLogs } from "../../../../../db/tenant-schema/schema";
 
-import { readUploadLog as readLog, writeUploadLog as writeLog } from "@/lib/server/offline-activity";
-
-import { legacyJsonStoreDisabled, shouldDisableLegacyJsonStore } from "../../../../lib/server/legacy-store-guard";
+function genId(prefix: string): string {
+  return `${prefix}-${Date.now().toString(36)}-${randomBytes(3).toString("hex")}`;
+}
 
 /**
- * POST /api/offline/document — sync ONE document captured offline.
- * Goes through exactly the same security checks as a normal upload; it then waits for approval online.
+ * POST /api/offline/document — sync ONE document captured offline. Goes
+ * through exactly the same security pipeline as a normal upload
+ * (src/lib/tenant/documents.ts's uploadDocument) and then waits for
+ * authorization online, same as any other upload.
+ *
+ * Dedupe: rather than a separate upload-log file (GRIMS's JSON-era
+ * approach) or a new column on `documents`, the client-generated
+ * uploadId is recorded as the targetId of a DOCUMENT_OFFLINE_SYNCED
+ * audit-log row, which is checked before processing a retry.
  */
-export async function POST(req: NextRequest) {
-  if (shouldDisableLegacyJsonStore()) return legacyJsonStoreDisabled();
-  const { user, res } = await requireUser(req);
+export const POST = withTenantContext(async (req: Request) => {
+  const { user, res } = await requireUser(req as NextRequest);
   if (!user) return res!;
-  const b = await req.json().catch(() => ({}));
-  const uploadId = String(b.uploadId || "");
-  if (!/^offdoc-[A-Za-z0-9-]{6,80}$/.test(uploadId)) return NextResponse.json({ ok: false, message: "Invalid upload id." }, { status: 400 });
-  const log = readLog();
-  if (log[uploadId]) return NextResponse.json({ ok: true, duplicate: true, documentId: log[uploadId] });
-  if (!String(b.title || "").trim() || !b.category || typeof b.fileContentBase64 !== "string") {
-    return NextResponse.json({ ok: false, message: "Title, category and file are required." }, { status: 400 });
+  const db = getTenantDb();
+  const body = await req.json().catch(() => ({}));
+
+  const uploadId = String(body.uploadId || "");
+  if (!/^offdoc-[A-Za-z0-9-]{6,80}$/.test(uploadId)) {
+    return NextResponse.json({ ok: false, message: "Invalid upload id." }, { status: 400 });
   }
-  const fileBuffer = Buffer.from(b.fileContentBase64, "base64");
-  const result = await uploadDocumentRecord(user, {
-    title: String(b.title),
-    category: b.category as DocumentCategory,
-    description: `${String(b.description || "").trim() ? `${String(b.description).trim()} — ` : ""}Captured offline on ${String(b.capturedAt || "").slice(0, 16).replace("T", " ")} and synced`,
-    fileName: String(b.fileName || "Offline_Upload.pdf"),
-    fileType: b.fileType,
-    fileSizeBytes: fileBuffer.length,
-    officeId: user.officeId,
-    clientReference: b.clientReference || null,
-    loanReference: b.loanReference || null,
-    fileBuffer,
+
+  const [prior] = await db
+    .select()
+    .from(auditLogs)
+    .where(and(eq(auditLogs.actionType, "DOCUMENT_OFFLINE_SYNCED"), eq(auditLogs.targetId, uploadId)))
+    .limit(1);
+  if (prior) {
+    const documentId = (prior.detail as { documentId?: string } | null)?.documentId;
+    return NextResponse.json({ ok: true, duplicate: true, documentId: documentId || null });
+  }
+
+  if (!body.fileName || !body.category || typeof body.base64Content !== "string") {
+    return NextResponse.json({ ok: false, message: "File name, category and file content are required." }, { status: 400 });
+  }
+
+  const result = await uploadDocument(db, user, {
+    fileName: String(body.fileName),
+    mimeType: String(body.mimeType || "application/octet-stream"),
+    base64Content: body.base64Content,
+    category: String(body.category),
+    relatedClientId: body.relatedClientId ?? null,
+    relatedLoanId: body.relatedLoanId ?? null,
   });
   if (!result.ok) {
-    return NextResponse.json({ ok: false, message: result.message, rejected: result.status < 500 }, { status: result.status });
+    return NextResponse.json({ ok: false, message: result.message }, { status: result.status });
   }
-  let doc = result.document;
-  if (doc.uploadStatus === "UPLOADING" && doc.storagePath) {
-    const stored = writeToLocalVault(doc.storagePath, fileBuffer);
-    const committed = await confirmDocumentBinaryStorageCommitted({
-      documentId: doc.id, storageProvider: "LOCAL_VAULT", storageFileId: stored.storageFileId,
-      storageFolderId: stored.storageFolderId, storagePath: stored.storagePath, verifiedChecksumSha256: stored.checksumSha256,
-    });
-    if (!committed.ok) return NextResponse.json({ ok: false, message: committed.message }, { status: committed.status });
-    doc = committed.document;
-  }
-  log[uploadId] = doc.id;
-  writeLog(log);
-  return NextResponse.json({ ok: true, documentId: doc.id, documentCode: (doc as unknown as { documentCode?: string }).documentCode || null, quarantined: result.quarantined ?? false });
-}
+
+  await db.insert(auditLogs).values({
+    id: genId("audit"),
+    actorId: user.uid,
+    actionType: "DOCUMENT_OFFLINE_SYNCED",
+    targetType: "upload",
+    targetId: uploadId,
+    detail: { documentId: result.document.id },
+    createdAt: new Date(),
+  });
+
+  return NextResponse.json({ ok: true, documentId: result.document.id, status: result.document.status });
+});

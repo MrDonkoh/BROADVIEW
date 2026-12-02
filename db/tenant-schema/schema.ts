@@ -197,7 +197,7 @@ export const collections = pgTable("collections", {
   // POSTED immediately for office-entered/paper-receipt payments; offline
   // field entries land as PENDING_REVIEW until an office user verifies them.
   reviewStatus: text("review_status").notNull().default("POSTED"), // POSTED | PENDING_REVIEW | VERIFIED | REJECTED
-  offlineId: text("offline_id"), // dedup key for offline-synced entries
+  offlineId: text("offline_id").unique(), // dedup key for offline-synced entries — unique so a retried sync can't double-post
 });
 
 export const receipts = pgTable("receipts", {
