@@ -1,5 +1,6 @@
 import {
   pgTable,
+  pgSequence,
   text,
   timestamp,
   integer,
@@ -15,10 +16,15 @@ import {
 // db connection string from the control-plane DB and opens a dedicated
 // client for it (see src/lib/tenant/db.ts).
 //
-// This is Phase 1's proof slice: offices, users, clients, groups, loans,
-// loan products, repayment schedules, collections, receipts, audit logs,
-// and branding settings are fully modeled here because the ledger/loans
-// module is being ported end-to-end onto Postgres in this phase.
+// Phase 2 reworks loans/collections/receipts to match GRIMS's REAL
+// ledger-workbook model (src/lib/shared/ledger.ts, src/lib/server/
+// ledger-store.ts) rather than Phase 1's placeholder Firestore-era shape.
+// Key difference from Phase 1: a loan's balance/arrears/status are NOT
+// stored columns — they're computed on read from principal/rate/tenure +
+// its collections (see src/lib/tenant/ledger.ts's computeLoan(), a direct
+// port of the legacy computeLedgerLoan()). `clients` IS normalized here
+// (the legacy system embeds client fields on every loan row instead) —
+// that's a deliberate improvement, not a compatibility gap.
 //
 // Documents vault, comms, field visits, announcements, notifications,
 // office sequences and full system settings mirror GRIMS's
@@ -61,24 +67,10 @@ export const users = pgTable("users", {
   mustChangePassword: boolean("must_change_password").notNull().default(true),
   passwordChangedAt: timestamp("password_changed_at", { withTimezone: true }),
   lastLoginAt: timestamp("last_login_at", { withTimezone: true }),
+  signatureImageRef: text("signature_image_ref"), // saved officer signature, reused across collections
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   createdBy: text("created_by").notNull(),
-});
-
-export const clients = pgTable("clients", {
-  id: text("id").primaryKey(),
-  clientCode: text("client_code").notNull().unique(),
-  fullName: text("full_name").notNull(),
-  ghanaCardNumberMasked: text("ghana_card_number_masked"),
-  phone: text("phone").notNull(),
-  tradeSector: text("trade_sector"),
-  groupId: text("group_id").references(() => groups.id),
-  officeId: text("office_id").notNull().references(() => offices.id),
-  officeName: text("office_name"),
-  assignedOfficerId: text("assigned_officer_id").references(() => users.id),
-  status: text("status").notNull().default("ACTIVE"),
-  registeredAt: timestamp("registered_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
 export const groups = pgTable("groups", {
@@ -87,10 +79,42 @@ export const groups = pgTable("groups", {
   groupName: text("group_name").notNull(),
   officeId: text("office_id").notNull().references(() => offices.id),
   leaderClientId: text("leader_client_id"),
+  chairpersonName: text("chairperson_name"),
+  chairpersonPhone: text("chairperson_phone"),
   memberCount: integer("member_count").notNull().default(0),
   meetingDay: text("meeting_day"),
   status: text("status").notNull().default("ACTIVE"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/**
+ * Normalized client entity — the legacy ledger embeds these fields on
+ * every loan row instead (a client with 3 loans = 3 repeated rows). This
+ * is a deliberate improvement: one client, many loans.
+ */
+export const clients = pgTable("clients", {
+  id: text("id").primaryKey(),
+  clientCode: text("client_code").notNull().unique(),
+  fullName: text("full_name").notNull(),
+  contactPerson: text("contact_person"),
+  phone: text("phone").notNull(),
+  gender: text("gender"),
+  ghanaCardNumberMasked: text("ghana_card_number_masked"),
+  tradeSector: text("trade_sector"),
+  guarantorName: text("guarantor_name"),
+  guarantorPhone: text("guarantor_phone"),
+  groupId: text("group_id").references(() => groups.id),
+  municipalDistrict: text("municipal_district"),
+  constituency: text("constituency"),
+  location: text("location"),
+  gpsLat: numeric("gps_lat", { precision: 9, scale: 6 }),
+  gpsLng: numeric("gps_lng", { precision: 9, scale: 6 }),
+  officeId: text("office_id").notNull().references(() => offices.id),
+  assignedOfficerId: text("assigned_officer_id").references(() => users.id),
+  kycStatus: text("kyc_status").notNull().default("PENDING"), // PENDING | VERIFIED | REJECTED
+  kycDocumentRef: text("kyc_document_ref"),
+  status: text("status").notNull().default("ACTIVE"), // ACTIVE | INACTIVE | PENDING_VERIFICATION
+  registeredAt: timestamp("registered_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
 export const loanProducts = pgTable("loan_products", {
@@ -100,38 +124,60 @@ export const loanProducts = pgTable("loan_products", {
   category: text("category").notNull(),
   minAmountGhs: numeric("min_amount_ghs", { precision: 14, scale: 2 }).notNull(),
   maxAmountGhs: numeric("max_amount_ghs", { precision: 14, scale: 2 }).notNull(),
-  defaultInterestRatePct: numeric("default_interest_rate_pct", { precision: 6, scale: 3 }).notNull(),
+  defaultInterestRatePerMonthPct: numeric("default_interest_rate_per_month_pct", {
+    precision: 6,
+    scale: 3,
+  }).notNull(),
   maxTenureMonths: integer("max_tenure_months").notNull(),
   status: text("status").notNull().default("ACTIVE"),
 });
 
+/**
+ * A loan's INPUT fields only — principal, rate, tenure, disbursement date.
+ * Balance, arrears and day-to-day status are deliberately NOT stored here;
+ * they're computed from these fields + the loan's collections by
+ * computeLoan() in src/lib/tenant/ledger.ts, a direct port of GRIMS's
+ * computeLedgerLoan(). Storing a running balance invites it to drift out
+ * of sync with the real payment history — the legacy system never stored
+ * one either, for the same reason.
+ */
 export const loans = pgTable("loans", {
   id: text("id").primaryKey(),
-  loanReference: text("loan_reference").notNull().unique(),
+  loanNumber: text("loan_number").notNull().unique(), // e.g. "LN-2026-BR-A-001"
   clientId: text("client_id").notNull().references(() => clients.id),
   productId: text("product_id").notNull().references(() => loanProducts.id),
   officeId: text("office_id").notNull().references(() => offices.id),
+  assignedOfficerId: text("assigned_officer_id").references(() => users.id),
   principalAmountGhs: numeric("principal_amount_ghs", { precision: 14, scale: 2 }).notNull(),
-  outstandingBalanceGhs: numeric("outstanding_balance_ghs", { precision: 14, scale: 2 }).notNull(),
-  interestRateAnnualPct: numeric("interest_rate_annual_pct", { precision: 6, scale: 3 }).notNull(),
+  ratePerMonthPct: numeric("rate_per_month_pct", { precision: 6, scale: 3 }),
+  agreedInterestGhs: numeric("agreed_interest_ghs", { precision: 14, scale: 2 }), // flat override (e.g. vehicle/asset loans with a fixed instalment plan)
   tenureMonths: integer("tenure_months").notNull(),
-  status: text("status").notNull().default("PENDING_APPROVAL"),
+  // Lifecycle: APPLIED -> APPROVED -> DISBURSED -> CLOSED or WRITTEN_OFF.
+  // "ACTIVE"/"IN ARREARS" are NOT stored statuses — they're computed from
+  // DISBURSED loans by computeLoan() based on payment history.
+  status: text("status").notNull().default("APPLIED"),
+  appliedAt: timestamp("applied_at", { withTimezone: true }).notNull().defaultNow(),
+  approvedById: text("approved_by_id").references(() => users.id),
+  approvedAt: timestamp("approved_at", { withTimezone: true }),
   disbursedAt: timestamp("disbursed_at", { withTimezone: true }),
-  maturityDate: timestamp("maturity_date", { withTimezone: true }),
+  closedAt: timestamp("closed_at", { withTimezone: true }),
+  createdBy: text("created_by").notNull(),
 });
 
-export const repaymentSchedules = pgTable("repayment_schedules", {
+/** Audit trail for a written-off loan — no GL integration yet, just the record. */
+export const loanWriteoffs = pgTable("loan_writeoffs", {
   id: text("id").primaryKey(),
   loanId: text("loan_id").notNull().references(() => loans.id),
-  installmentNumber: integer("installment_number").notNull(),
-  dueDate: timestamp("due_date", { withTimezone: true }).notNull(),
-  principalDueGhs: numeric("principal_due_ghs", { precision: 14, scale: 2 }).notNull(),
-  interestDueGhs: numeric("interest_due_ghs", { precision: 14, scale: 2 }).notNull(),
-  totalDueGhs: numeric("total_due_ghs", { precision: 14, scale: 2 }).notNull(),
-  amountPaidGhs: numeric("amount_paid_ghs", { precision: 14, scale: 2 }).notNull().default("0"),
-  status: text("status").notNull().default("UPCOMING"),
+  reason: text("reason").notNull(),
+  approvedById: text("approved_by_id").notNull().references(() => users.id),
+  approvedAt: timestamp("approved_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+/**
+ * One row per payment/collection against a loan — this IS the legacy
+ * `LedgerPayment`, with mobile money promoted from "a method label with a
+ * manually-typed reference" to a real Paystack-integrated channel.
+ */
 export const collections = pgTable("collections", {
   id: text("id").primaryKey(),
   collectionReference: text("collection_reference").notNull().unique(),
@@ -139,10 +185,19 @@ export const collections = pgTable("collections", {
   clientId: text("client_id").notNull().references(() => clients.id),
   officeId: text("office_id").notNull().references(() => offices.id),
   amountGhs: numeric("amount_ghs", { precision: 14, scale: 2 }).notNull(),
-  paymentChannel: text("payment_channel").notNull(),
+  method: text("method").notNull(), // CASH | MOMO | BANK_DEPOSIT | CHEQUE
+  momoProvider: text("momo_provider"), // mtn | vod | atl — set when method = MOMO
+  momoReference: text("momo_reference"),
+  paystackReference: text("paystack_reference"), // set once a real Paystack mobile-money charge/transfer confirms
+  officerSignatureRef: text("officer_signature_ref"),
+  gpsLat: numeric("gps_lat", { precision: 9, scale: 6 }),
+  gpsLng: numeric("gps_lng", { precision: 9, scale: 6 }),
   recordedById: text("recorded_by_id").notNull().references(() => users.id),
   collectedAt: timestamp("collected_at", { withTimezone: true }).notNull().defaultNow(),
-  status: text("status").notNull().default("POSTED"),
+  // POSTED immediately for office-entered/paper-receipt payments; offline
+  // field entries land as PENDING_REVIEW until an office user verifies them.
+  reviewStatus: text("review_status").notNull().default("POSTED"), // POSTED | PENDING_REVIEW | VERIFIED | REJECTED
+  offlineId: text("offline_id"), // dedup key for offline-synced entries
 });
 
 export const receipts = pgTable("receipts", {
@@ -154,6 +209,16 @@ export const receipts = pgTable("receipts", {
   amountGhs: numeric("amount_ghs", { precision: 14, scale: 2 }).notNull(),
   issuedById: text("issued_by_id").notNull().references(() => users.id),
   issuedAt: timestamp("issued_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+// Race-safe receipt numbering (year-keyed, like the legacy system, but via
+// a real Postgres sequence instead of an in-memory counter racing between
+// concurrent requests). nextReceiptNumber() in src/lib/tenant/ledger.ts
+// calls nextval() on this and formats it with the tenant's branding prefix.
+export const receiptNumberSeq = pgSequence("receipt_number_seq", {
+  startWith: 1,
+  increment: 1,
+  minValue: 1,
 });
 
 export const auditLogs = pgTable("audit_logs", {
@@ -179,5 +244,5 @@ export const brandingSettings = pgTable("branding_settings", {
 
 // --- Reserved for a later phase (schema only, not yet used by the app) ----
 // documents, authorizations, fieldVisits, announcements, notifications,
-// officeSequences, systemSettings — see src/types/database.ts for the
+// officeSequences, full systemSettings — see src/types/database.ts for the
 // original GRIMS shape these should mirror when ported.

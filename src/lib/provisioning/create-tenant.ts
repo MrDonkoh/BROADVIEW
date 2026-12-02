@@ -168,7 +168,7 @@ async function seedNewTenant(
       category: p.kind === "ASSET" ? "AGRO_TRADE" : "SME_WORKING_CAPITAL",
       minAmountGhs: "500",
       maxAmountGhs: "20000",
-      defaultInterestRatePct: "24",
+      defaultInterestRatePerMonthPct: "2",
       maxTenureMonths: p.defaultTenureMonths ?? 12,
       status: "ACTIVE" as const,
     }))

@@ -1,5 +1,5 @@
 {
-  "id": "30c6b985-ea8b-41ca-ace9-ce89206295f9",
+  "id": "721ab77a-7cf5-478c-9f94-66361eb72dfa",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -142,8 +142,8 @@
           "primaryKey": false,
           "notNull": true
         },
-        "ghana_card_number_masked": {
-          "name": "ghana_card_number_masked",
+        "contact_person": {
+          "name": "contact_person",
           "type": "text",
           "primaryKey": false,
           "notNull": false
@@ -154,8 +154,32 @@
           "primaryKey": false,
           "notNull": true
         },
+        "gender": {
+          "name": "gender",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ghana_card_number_masked": {
+          "name": "ghana_card_number_masked",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "trade_sector": {
           "name": "trade_sector",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "guarantor_name": {
+          "name": "guarantor_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "guarantor_phone": {
+          "name": "guarantor_phone",
           "type": "text",
           "primaryKey": false,
           "notNull": false
@@ -166,20 +190,57 @@
           "primaryKey": false,
           "notNull": false
         },
+        "municipal_district": {
+          "name": "municipal_district",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "constituency": {
+          "name": "constituency",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "location": {
+          "name": "location",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "gps_lat": {
+          "name": "gps_lat",
+          "type": "numeric(9, 6)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "gps_lng": {
+          "name": "gps_lng",
+          "type": "numeric(9, 6)",
+          "primaryKey": false,
+          "notNull": false
+        },
         "office_id": {
           "name": "office_id",
           "type": "text",
           "primaryKey": false,
           "notNull": true
         },
-        "office_name": {
-          "name": "office_name",
+        "assigned_officer_id": {
+          "name": "assigned_officer_id",
           "type": "text",
           "primaryKey": false,
           "notNull": false
         },
-        "assigned_officer_id": {
-          "name": "assigned_officer_id",
+        "kyc_status": {
+          "name": "kyc_status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'PENDING'"
+        },
+        "kyc_document_ref": {
+          "name": "kyc_document_ref",
           "type": "text",
           "primaryKey": false,
           "notNull": false
@@ -295,11 +356,47 @@
           "primaryKey": false,
           "notNull": true
         },
-        "payment_channel": {
-          "name": "payment_channel",
+        "method": {
+          "name": "method",
           "type": "text",
           "primaryKey": false,
           "notNull": true
+        },
+        "momo_provider": {
+          "name": "momo_provider",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "momo_reference": {
+          "name": "momo_reference",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "paystack_reference": {
+          "name": "paystack_reference",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "officer_signature_ref": {
+          "name": "officer_signature_ref",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "gps_lat": {
+          "name": "gps_lat",
+          "type": "numeric(9, 6)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "gps_lng": {
+          "name": "gps_lng",
+          "type": "numeric(9, 6)",
+          "primaryKey": false,
+          "notNull": false
         },
         "recorded_by_id": {
           "name": "recorded_by_id",
@@ -314,12 +411,18 @@
           "notNull": true,
           "default": "now()"
         },
-        "status": {
-          "name": "status",
+        "review_status": {
+          "name": "review_status",
           "type": "text",
           "primaryKey": false,
           "notNull": true,
           "default": "'POSTED'"
+        },
+        "offline_id": {
+          "name": "offline_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {},
@@ -425,6 +528,18 @@
           "primaryKey": false,
           "notNull": false
         },
+        "chairperson_name": {
+          "name": "chairperson_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "chairperson_phone": {
+          "name": "chairperson_phone",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "member_count": {
           "name": "member_count",
           "type": "integer",
@@ -523,8 +638,8 @@
           "primaryKey": false,
           "notNull": true
         },
-        "default_interest_rate_pct": {
-          "name": "default_interest_rate_pct",
+        "default_interest_rate_per_month_pct": {
+          "name": "default_interest_rate_per_month_pct",
           "type": "numeric(6, 3)",
           "primaryKey": false,
           "notNull": true
@@ -559,6 +674,77 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
+    "public.loan_writeoffs": {
+      "name": "loan_writeoffs",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "loan_id": {
+          "name": "loan_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "reason": {
+          "name": "reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "approved_by_id": {
+          "name": "approved_by_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "approved_at": {
+          "name": "approved_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "loan_writeoffs_loan_id_loans_id_fk": {
+          "name": "loan_writeoffs_loan_id_loans_id_fk",
+          "tableFrom": "loan_writeoffs",
+          "tableTo": "loans",
+          "columnsFrom": [
+            "loan_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "loan_writeoffs_approved_by_id_users_id_fk": {
+          "name": "loan_writeoffs_approved_by_id_users_id_fk",
+          "tableFrom": "loan_writeoffs",
+          "tableTo": "users",
+          "columnsFrom": [
+            "approved_by_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
     "public.loans": {
       "name": "loans",
       "schema": "",
@@ -569,8 +755,8 @@
           "primaryKey": true,
           "notNull": true
         },
-        "loan_reference": {
-          "name": "loan_reference",
+        "loan_number": {
+          "name": "loan_number",
           "type": "text",
           "primaryKey": false,
           "notNull": true
@@ -593,23 +779,29 @@
           "primaryKey": false,
           "notNull": true
         },
+        "assigned_officer_id": {
+          "name": "assigned_officer_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "principal_amount_ghs": {
           "name": "principal_amount_ghs",
           "type": "numeric(14, 2)",
           "primaryKey": false,
           "notNull": true
         },
-        "outstanding_balance_ghs": {
-          "name": "outstanding_balance_ghs",
-          "type": "numeric(14, 2)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "interest_rate_annual_pct": {
-          "name": "interest_rate_annual_pct",
+        "rate_per_month_pct": {
+          "name": "rate_per_month_pct",
           "type": "numeric(6, 3)",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
+        },
+        "agreed_interest_ghs": {
+          "name": "agreed_interest_ghs",
+          "type": "numeric(14, 2)",
+          "primaryKey": false,
+          "notNull": false
         },
         "tenure_months": {
           "name": "tenure_months",
@@ -622,7 +814,26 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true,
-          "default": "'PENDING_APPROVAL'"
+          "default": "'APPLIED'"
+        },
+        "applied_at": {
+          "name": "applied_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "approved_by_id": {
+          "name": "approved_by_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "approved_at": {
+          "name": "approved_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
         },
         "disbursed_at": {
           "name": "disbursed_at",
@@ -630,11 +841,17 @@
           "primaryKey": false,
           "notNull": false
         },
-        "maturity_date": {
-          "name": "maturity_date",
+        "closed_at": {
+          "name": "closed_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
         }
       },
       "indexes": {},
@@ -677,15 +894,41 @@
           ],
           "onDelete": "no action",
           "onUpdate": "no action"
+        },
+        "loans_assigned_officer_id_users_id_fk": {
+          "name": "loans_assigned_officer_id_users_id_fk",
+          "tableFrom": "loans",
+          "tableTo": "users",
+          "columnsFrom": [
+            "assigned_officer_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "loans_approved_by_id_users_id_fk": {
+          "name": "loans_approved_by_id_users_id_fk",
+          "tableFrom": "loans",
+          "tableTo": "users",
+          "columnsFrom": [
+            "approved_by_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
-        "loans_loan_reference_unique": {
-          "name": "loans_loan_reference_unique",
+        "loans_loan_number_unique": {
+          "name": "loans_loan_number_unique",
           "nullsNotDistinct": false,
           "columns": [
-            "loan_reference"
+            "loan_number"
           ]
         }
       },
@@ -916,89 +1159,6 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.repayment_schedules": {
-      "name": "repayment_schedules",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "loan_id": {
-          "name": "loan_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "installment_number": {
-          "name": "installment_number",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "due_date": {
-          "name": "due_date",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "principal_due_ghs": {
-          "name": "principal_due_ghs",
-          "type": "numeric(14, 2)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "interest_due_ghs": {
-          "name": "interest_due_ghs",
-          "type": "numeric(14, 2)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "total_due_ghs": {
-          "name": "total_due_ghs",
-          "type": "numeric(14, 2)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "amount_paid_ghs": {
-          "name": "amount_paid_ghs",
-          "type": "numeric(14, 2)",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'0'"
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'UPCOMING'"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "repayment_schedules_loan_id_loans_id_fk": {
-          "name": "repayment_schedules_loan_id_loans_id_fk",
-          "tableFrom": "repayment_schedules",
-          "tableTo": "loans",
-          "columnsFrom": [
-            "loan_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
     "public.users": {
       "name": "users",
       "schema": "",
@@ -1108,6 +1268,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "signature_image_ref": {
+          "name": "signature_image_ref",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -1162,7 +1328,18 @@
   },
   "enums": {},
   "schemas": {},
-  "sequences": {},
+  "sequences": {
+    "public.receipt_number_seq": {
+      "name": "receipt_number_seq",
+      "schema": "public",
+      "increment": "1",
+      "startWith": "1",
+      "minValue": "1",
+      "maxValue": "9223372036854775807",
+      "cache": "1",
+      "cycle": false
+    }
+  },
   "roles": {},
   "policies": {},
   "views": {},
