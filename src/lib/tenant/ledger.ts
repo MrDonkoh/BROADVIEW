@@ -67,8 +67,13 @@ export interface ComputedLoan {
 export function computeLoan(loan: LoanRow, loanCollections: CollectionRow[], asAt: Date = new Date()): ComputedLoan {
   const principal = num(loan.principalAmountGhs);
   const tenure = loan.tenureMonths || 0;
+  // ratePerMonthPct is a percent value (e.g. 2 means 2%), so it's divided by
+  // 100 here — unlike the legacy GRIMS ledger's ratePerMonth, which was
+  // already stored as a plain fraction (0.02).
   const interest =
-    loan.agreedInterestGhs != null ? num(loan.agreedInterestGhs) : principal * num(loan.ratePerMonthPct) * tenure;
+    loan.agreedInterestGhs != null
+      ? num(loan.agreedInterestGhs)
+      : principal * (num(loan.ratePerMonthPct) / 100) * tenure;
   const totalRepayable = principal + interest;
   const totalPaid = loanCollections.reduce((s, c) => s + num(c.amountGhs), 0);
   const outstanding = totalRepayable - totalPaid;
