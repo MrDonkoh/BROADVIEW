@@ -23,17 +23,27 @@ const STATUS_COLORS: Record<string, string> = {
   IN_ARREARS: "var(--grims-danger)",
   CLOSED: "var(--grims-ink-tertiary)",
   APPLIED: "var(--grims-info)",
+  PENDING_AUTHORIZATION: "var(--grims-gold)",
   APPROVED: "var(--grims-info)",
   DISBURSED: "var(--grims-success)",
   WRITTEN_OFF: "var(--grims-warning)",
 };
 
-export function LedgerWorkspace() {
+// Mirrors ROLE_PERMISSIONS in src/lib/tenant/staff.ts — the server is the
+// real enforcement point (updateLoanStatus() in src/lib/tenant/ledger.ts
+// re-checks every one of these), so these lists exist only to decide which
+// buttons to show and must be kept in sync by hand if that matrix changes.
+const CAN_REVIEW_LOAN_ORIGINATION_ROLES = ["SYSTEM_ADMIN", "DISTRICT_ADMIN", "REGIONAL_AUTHORIZER"];
+const CAN_AUTHORIZE_LOAN_ORIGINATION_ROLES = ["SYSTEM_ADMIN", "REGIONAL_AUTHORIZER"];
+const CAN_EDIT_LOANS_ROLES = ["SYSTEM_ADMIN", "REGIONAL_AUTHORIZER", "DISTRICT_ADMIN", "ACCOUNTS_OFFICER", "DISTRICT_OFFICER", "FIELD_OFFICER"];
+
+export function LedgerWorkspace({ currentUserRole }: { currentUserRole: string }) {
   const [data, setData] = useState<ListResponse | null>(null);
   const [q, setQ] = useState("");
   const [loading, setLoading] = useState(true);
   const [selected, setSelected] = useState<LoanRow | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [rowErrors, setRowErrors] = useState<Record<string, string>>({});
 
   async function load() {
     setLoading(true);
@@ -74,6 +84,25 @@ export function LedgerWorkspace() {
     }
     setNotice(`Receipt ${json.receipt.receiptNumber} issued — balance now GH₵${json.computed.outstandingGhs.toFixed(2)}.`);
     setSelected(null);
+    await load();
+  }
+
+  async function transitionLoanStatus(loan: LoanRow, status: string) {
+    setRowErrors((prev) => {
+      const next = { ...prev };
+      delete next[loan.loan.id];
+      return next;
+    });
+    const res = await fetch("/api/ledger/loan", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: loan.loan.id, status }),
+    });
+    const json = await res.json();
+    if (!json.ok) {
+      setRowErrors((prev) => ({ ...prev, [loan.loan.id]: json.message || "That change could not be made." }));
+      return;
+    }
     await load();
   }
 
@@ -173,11 +202,33 @@ export function LedgerWorkspace() {
                 <td>GH₵{row.computed.outstandingGhs.toFixed(2)}</td>
                 <td>GH₵{row.computed.arrearsGhs.toFixed(2)}</td>
                 <td>
-                  {row.loan.status === "DISBURSED" && (
-                    <button className="grims-btn-ghost" onClick={() => setSelected(row)}>
-                      Record payment
-                    </button>
-                  )}
+                  <div style={{ display: "flex", flexDirection: "column", gap: "0.3rem" }}>
+                    <div style={{ display: "flex", gap: "0.4rem" }}>
+                      {row.loan.status === "APPLIED" && CAN_REVIEW_LOAN_ORIGINATION_ROLES.includes(currentUserRole) && (
+                        <button className="grims-btn-ghost" onClick={() => transitionLoanStatus(row, "PENDING_AUTHORIZATION")}>
+                          Review
+                        </button>
+                      )}
+                      {row.loan.status === "PENDING_AUTHORIZATION" && CAN_AUTHORIZE_LOAN_ORIGINATION_ROLES.includes(currentUserRole) && (
+                        <button className="grims-btn-ghost" onClick={() => transitionLoanStatus(row, "APPROVED")}>
+                          Authorize
+                        </button>
+                      )}
+                      {row.loan.status === "APPROVED" && CAN_EDIT_LOANS_ROLES.includes(currentUserRole) && (
+                        <button className="grims-btn-ghost" onClick={() => transitionLoanStatus(row, "DISBURSED")}>
+                          Disburse
+                        </button>
+                      )}
+                      {row.loan.status === "DISBURSED" && (
+                        <button className="grims-btn-ghost" onClick={() => setSelected(row)}>
+                          Record payment
+                        </button>
+                      )}
+                    </div>
+                    {rowErrors[row.loan.id] && (
+                      <span style={{ fontSize: "0.75rem", color: "var(--grims-danger)" }}>{rowErrors[row.loan.id]}</span>
+                    )}
+                  </div>
                 </td>
               </tr>
             ))}

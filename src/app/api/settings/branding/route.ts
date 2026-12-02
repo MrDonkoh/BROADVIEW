@@ -5,12 +5,27 @@ import { getTenantDb } from "../../../../lib/tenant/db";
 import { brandingSettings } from "../../../../../db/tenant-schema/schema";
 
 export const POST = withTenantContext(async (req: Request) => {
-  const body = (await req.json()) as {
+  const rawBody = (await req.json()) as {
     companyDisplayName: string;
     logoUrl: string | null;
     primaryColor: string;
     currencyCode: string;
     receiptNumberPrefix: string;
+    maxClientExposureGhs?: number | string | null;
+  };
+
+  // Empty string or missing = no cap configured (null), never a silent 0.
+  const rawCap = rawBody.maxClientExposureGhs;
+  const parsedCap = rawCap === "" || rawCap == null ? null : Number(rawCap);
+  const maxClientExposureGhs = parsedCap != null && Number.isFinite(parsedCap) ? String(parsedCap) : null;
+
+  const body = {
+    companyDisplayName: rawBody.companyDisplayName,
+    logoUrl: rawBody.logoUrl,
+    primaryColor: rawBody.primaryColor,
+    currencyCode: rawBody.currencyCode,
+    receiptNumberPrefix: rawBody.receiptNumberPrefix,
+    maxClientExposureGhs,
   };
 
   const db = getTenantDb();

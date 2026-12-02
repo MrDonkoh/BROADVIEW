@@ -46,6 +46,14 @@ export interface RolePermissions {
   canSoftDeleteDocuments: boolean;
   canViewAuditLogs: boolean;
   canManageSystemSettings: boolean;
+  // Phase 4 loan-origination approval chain (see src/lib/tenant/ledger.ts's
+  // VALID_TRANSITIONS): office-level review of a freshly-applied loan, and
+  // final Regional Authorizer sign-off before disbursement.
+  canReviewLoanOrigination: boolean;
+  canAuthorizeLoanOrigination: boolean;
+  // Phase 4 GL export (separate workstream) — reserved for the accounting
+  // reports module, not used elsewhere in this file yet.
+  canViewAccountingReports: boolean;
 }
 
 export const ROLE_PERMISSIONS: Record<RoleId, RolePermissions> = {
@@ -60,6 +68,9 @@ export const ROLE_PERMISSIONS: Record<RoleId, RolePermissions> = {
     canSoftDeleteDocuments: true,
     canViewAuditLogs: true,
     canManageSystemSettings: true,
+    canReviewLoanOrigination: true,
+    canAuthorizeLoanOrigination: true,
+    canViewAccountingReports: true,
   },
   REGIONAL_AUTHORIZER: {
     canAccessAllOffices: true,
@@ -72,6 +83,9 @@ export const ROLE_PERMISSIONS: Record<RoleId, RolePermissions> = {
     canSoftDeleteDocuments: true,
     canViewAuditLogs: true,
     canManageSystemSettings: false,
+    canReviewLoanOrigination: true,
+    canAuthorizeLoanOrigination: true,
+    canViewAccountingReports: true,
   },
   DISTRICT_ADMIN: {
     canAccessAllOffices: false,
@@ -84,6 +98,9 @@ export const ROLE_PERMISSIONS: Record<RoleId, RolePermissions> = {
     canSoftDeleteDocuments: false,
     canViewAuditLogs: true,
     canManageSystemSettings: false,
+    canReviewLoanOrigination: true,
+    canAuthorizeLoanOrigination: false,
+    canViewAccountingReports: false,
   },
   REGIONAL_MONITORING_OFFICER: {
     canAccessAllOffices: true,
@@ -96,6 +113,9 @@ export const ROLE_PERMISSIONS: Record<RoleId, RolePermissions> = {
     canSoftDeleteDocuments: false,
     canViewAuditLogs: false,
     canManageSystemSettings: false,
+    canReviewLoanOrigination: false,
+    canAuthorizeLoanOrigination: false,
+    canViewAccountingReports: false,
   },
   ACCOUNTS_OFFICER: {
     canAccessAllOffices: false,
@@ -108,6 +128,9 @@ export const ROLE_PERMISSIONS: Record<RoleId, RolePermissions> = {
     canSoftDeleteDocuments: false,
     canViewAuditLogs: false,
     canManageSystemSettings: false,
+    canReviewLoanOrigination: false,
+    canAuthorizeLoanOrigination: false,
+    canViewAccountingReports: false,
   },
   DISTRICT_OFFICER: {
     canAccessAllOffices: false,
@@ -120,6 +143,9 @@ export const ROLE_PERMISSIONS: Record<RoleId, RolePermissions> = {
     canSoftDeleteDocuments: false,
     canViewAuditLogs: false,
     canManageSystemSettings: false,
+    canReviewLoanOrigination: false,
+    canAuthorizeLoanOrigination: false,
+    canViewAccountingReports: false,
   },
   FIELD_OFFICER: {
     canAccessAllOffices: false,
@@ -132,6 +158,9 @@ export const ROLE_PERMISSIONS: Record<RoleId, RolePermissions> = {
     canSoftDeleteDocuments: false,
     canViewAuditLogs: false,
     canManageSystemSettings: false,
+    canReviewLoanOrigination: false,
+    canAuthorizeLoanOrigination: false,
+    canViewAccountingReports: false,
   },
   READ_ONLY_STAFF: {
     canAccessAllOffices: false,
@@ -144,6 +173,9 @@ export const ROLE_PERMISSIONS: Record<RoleId, RolePermissions> = {
     canSoftDeleteDocuments: false,
     canViewAuditLogs: false,
     canManageSystemSettings: false,
+    canReviewLoanOrigination: false,
+    canAuthorizeLoanOrigination: false,
+    canViewAccountingReports: false,
   },
 };
 

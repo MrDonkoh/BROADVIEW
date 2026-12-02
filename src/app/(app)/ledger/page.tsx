@@ -44,7 +44,7 @@ export default async function LedgerPage() {
       <p style={{ color: "var(--grims-ink-secondary)", marginBottom: "1.5rem", fontSize: "0.9rem" }}>
         Loans, collections and receipts for {user.officeName || "your office"}.
       </p>
-      <LedgerWorkspace />
+      <LedgerWorkspace currentUserRole={user.role} />
     </main>
   );
 }

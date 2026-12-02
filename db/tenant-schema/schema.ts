@@ -152,11 +152,16 @@ export const loans = pgTable("loans", {
   ratePerMonthPct: numeric("rate_per_month_pct", { precision: 6, scale: 3 }),
   agreedInterestGhs: numeric("agreed_interest_ghs", { precision: 14, scale: 2 }), // flat override (e.g. vehicle/asset loans with a fixed instalment plan)
   tenureMonths: integer("tenure_months").notNull(),
-  // Lifecycle: APPLIED -> APPROVED -> DISBURSED -> CLOSED or WRITTEN_OFF.
+  // Lifecycle: APPLIED -> PENDING_AUTHORIZATION -> APPROVED -> DISBURSED ->
+  // CLOSED, or WRITTEN_OFF from APPLIED/PENDING_AUTHORIZATION/APPROVED.
   // "ACTIVE"/"IN ARREARS" are NOT stored statuses — they're computed from
   // DISBURSED loans by computeLoan() based on payment history.
   status: text("status").notNull().default("APPLIED"),
   appliedAt: timestamp("applied_at", { withTimezone: true }).notNull().defaultNow(),
+  // Office-level review step (APPLIED -> PENDING_AUTHORIZATION).
+  officeReviewedById: text("office_reviewed_by_id").references(() => users.id),
+  officeReviewedAt: timestamp("office_reviewed_at", { withTimezone: true }),
+  // Regional Authorizer sign-off (PENDING_AUTHORIZATION -> APPROVED).
   approvedById: text("approved_by_id").references(() => users.id),
   approvedAt: timestamp("approved_at", { withTimezone: true }),
   disbursedAt: timestamp("disbursed_at", { withTimezone: true }),
@@ -263,6 +268,10 @@ export const brandingSettings = pgTable("branding_settings", {
   primaryColor: text("primary_color").notNull().default("#1f4e3d"), // Ledger design default
   currencyCode: text("currency_code").notNull().default("GHS"),
   receiptNumberPrefix: text("receipt_number_prefix").notNull().default("TXN"),
+  // Underwriting cap: a client's total open principal across all their
+  // loans may not exceed this when set. NULL = no cap configured (never
+  // silently blocks a tenant that hasn't opted into one).
+  maxClientExposureGhs: numeric("max_client_exposure_ghs", { precision: 14, scale: 2 }),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 

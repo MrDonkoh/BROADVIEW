@@ -14,10 +14,12 @@ import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import type { SessionUser } from "@/types/database";
 import { canAccessOfficeRecord, hasCrossOfficeAccess } from "@/lib/server/rbac";
+import { ROLE_PERMISSIONS } from "@/lib/tenant/staff";
 import { normalizeGhanaPhone, receiptSmsText, sendSms, type SmsResult } from "@/lib/server/sms";
 import * as tenantSchema from "../../../db/tenant-schema/schema";
 import {
   auditLogs,
+  brandingSettings,
   clients,
   collections,
   groups,
@@ -32,7 +34,7 @@ type TenantDb = NodePgDatabase<typeof tenantSchema>;
 type LoanRow = typeof loans.$inferSelect;
 type CollectionRow = typeof collections.$inferSelect;
 
-export type LoanStatus = "APPLIED" | "APPROVED" | "DISBURSED" | "CLOSED" | "WRITTEN_OFF";
+export type LoanStatus = "APPLIED" | "PENDING_AUTHORIZATION" | "APPROVED" | "DISBURSED" | "CLOSED" | "WRITTEN_OFF";
 export type ComputedLoanStatus = "ACTIVE" | "IN_ARREARS" | "CLOSED";
 export type CollectionMethod = "CASH" | "MOMO" | "BANK_DEPOSIT" | "CHEQUE";
 const COLLECTION_METHODS: CollectionMethod[] = ["CASH", "MOMO", "BANK_DEPOSIT", "CHEQUE"];
@@ -132,6 +134,13 @@ const PAYMENT_ROLES = new Set([
 ]);
 export const canRecordPayments = (user: SessionUser) => user.status === "ACTIVE" && PAYMENT_ROLES.has(user.role);
 export const canEditLoans = canRecordPayments;
+
+/** Office-level review step: APPLIED -> PENDING_AUTHORIZATION. */
+export const canReviewLoanOrigination = (user: SessionUser) =>
+  user.status === "ACTIVE" && ROLE_PERMISSIONS[user.role].canReviewLoanOrigination;
+/** Final Regional Authorizer sign-off: PENDING_AUTHORIZATION -> APPROVED. */
+export const canAuthorizeLoanOrigination = (user: SessionUser) =>
+  user.status === "ACTIVE" && ROLE_PERMISSIONS[user.role].canAuthorizeLoanOrigination;
 
 function genId(prefix: string): string {
   return `${prefix}-${Date.now().toString(36)}-${randomBytes(3).toString("hex")}`;
@@ -525,12 +534,35 @@ export async function createLoan(db: TenantDb, user: SessionUser, input: CreateL
 export type UpdateLoanStatusResult = { ok: true; loan: LoanRow } | { ok: false; status: number; message: string };
 
 const VALID_TRANSITIONS: Record<LoanStatus, LoanStatus[]> = {
-  APPLIED: ["APPROVED", "WRITTEN_OFF"],
+  APPLIED: ["PENDING_AUTHORIZATION", "WRITTEN_OFF"],
+  PENDING_AUTHORIZATION: ["APPROVED", "WRITTEN_OFF"],
   APPROVED: ["DISBURSED", "WRITTEN_OFF"],
   DISBURSED: ["CLOSED", "WRITTEN_OFF"],
   CLOSED: [],
   WRITTEN_OFF: [],
 };
+
+/**
+ * Sums a client's gross open principal: every loan of theirs whose status is
+ * NOT CLOSED and NOT WRITTEN_OFF (so APPLIED, PENDING_AUTHORIZATION, APPROVED
+ * and DISBURSED all count). This is gross open principal, not net of
+ * repayment — the schema has no principal/interest split on a collection, so
+ * there's nothing to net a partial repayment against without guessing an
+ * allocation. `excludeLoanId` lets a caller add a specific loan's principal
+ * back in on top of this (e.g. the loan currently under review, which is
+ * still APPLIED and so is already excluded by nothing — pass its id here to
+ * be explicit and add it back deliberately at the call site).
+ */
+export async function getClientOpenPrincipalExposure(db: TenantDb, clientId: string, excludeLoanId?: string): Promise<number> {
+  const rows = await db.select({ id: loans.id, principalAmountGhs: loans.principalAmountGhs, status: loans.status }).from(loans).where(eq(loans.clientId, clientId));
+  let total = 0;
+  for (const row of rows) {
+    if (row.id === excludeLoanId) continue;
+    if (row.status === "CLOSED" || row.status === "WRITTEN_OFF") continue;
+    total += num(row.principalAmountGhs);
+  }
+  return round2(total);
+}
 
 export async function updateLoanStatus(
   db: TenantDb,
@@ -539,7 +571,6 @@ export async function updateLoanStatus(
   newStatus: LoanStatus,
   extra?: { reason?: string }
 ): Promise<UpdateLoanStatusResult> {
-  if (!canEditLoans(user)) return { ok: false, status: 403, message: "Your role cannot change loan status." };
   const [loan] = await db.select().from(loans).where(eq(loans.id, loanId)).limit(1);
   if (!loan || !canAccessOfficeRecord(user, loan.officeId)) {
     return { ok: false, status: 404, message: "Loan not found in your office scope." };
@@ -549,8 +580,51 @@ export async function updateLoanStatus(
     return { ok: false, status: 400, message: `Cannot move a ${loan.status} loan to ${newStatus}.` };
   }
 
+  // Gate each transition on the right permission for that step.
+  if (newStatus === "PENDING_AUTHORIZATION") {
+    if (!canReviewLoanOrigination(user)) {
+      return { ok: false, status: 403, message: "Your role cannot review a loan for office approval." };
+    }
+  } else if (newStatus === "APPROVED") {
+    if (!canAuthorizeLoanOrigination(user)) {
+      return { ok: false, status: 403, message: "Your role cannot give final sign-off on a loan." };
+    }
+    // SYSTEM_ADMIN bypasses the slot check; a Regional Authorizer must be an
+    // active, slotted authorizer — mirrors hasCrossOfficeAccess()'s check in
+    // src/lib/server/rbac.ts.
+    if (user.role === "REGIONAL_AUTHORIZER" && !(user.isRegionalAuthorizer === true && [1, 2, 3].includes(user.authorizerSlot as number))) {
+      return { ok: false, status: 403, message: "Only an active Regional Authorizer with an assigned slot can give final sign-off." };
+    }
+  } else if (newStatus === "DISBURSED" || newStatus === "WRITTEN_OFF") {
+    if (!canEditLoans(user)) return { ok: false, status: 403, message: "Your role cannot change loan status." };
+  } else {
+    if (!canEditLoans(user)) return { ok: false, status: 403, message: "Your role cannot change loan status." };
+  }
+
   const now = new Date();
   const patch: Partial<LoanRow> = { status: newStatus };
+
+  if (newStatus === "PENDING_AUTHORIZATION") {
+    // Underwriting exposure cap — never blocks when the tenant hasn't set one.
+    const [branding] = await db.select().from(brandingSettings).where(eq(brandingSettings.id, "default")).limit(1);
+    const cap = branding?.maxClientExposureGhs != null ? num(branding.maxClientExposureGhs) : null;
+    if (cap != null) {
+      const [client] = await db.select().from(clients).where(eq(clients.id, loan.clientId)).limit(1);
+      const existingExposure = await getClientOpenPrincipalExposure(db, loan.clientId, loan.id);
+      const thisLoanPrincipal = num(loan.principalAmountGhs);
+      const totalExposure = round2(existingExposure + thisLoanPrincipal);
+      if (totalExposure > cap) {
+        const who = client?.fullName || loan.clientId;
+        return {
+          ok: false,
+          status: 400,
+          message: `${who}'s open principal exposure of GHS ${existingExposure.toFixed(2)} plus this loan's GHS ${thisLoanPrincipal.toFixed(2)} would exceed the tenant's GHS ${cap.toFixed(2)} cap.`,
+        };
+      }
+    }
+    patch.officeReviewedById = user.uid;
+    patch.officeReviewedAt = now;
+  }
   if (newStatus === "APPROVED") {
     patch.approvedById = user.uid;
     patch.approvedAt = now;
@@ -575,10 +649,12 @@ export async function updateLoanStatus(
 
   const [updated] = await db.update(loans).set(patch).where(eq(loans.id, loanId)).returning();
 
+  const actionType =
+    newStatus === "PENDING_AUTHORIZATION" ? "LOAN_OFFICE_REVIEWED" : newStatus === "APPROVED" ? "LOAN_AUTHORIZED" : "LOAN_STATUS_CHANGED";
   await db.insert(auditLogs).values({
     id: genId("audit"),
     actorId: user.uid,
-    actionType: "LOAN_STATUS_CHANGED",
+    actionType,
     targetType: "loan",
     targetId: loanId,
     detail: { from: loan.status, to: newStatus, reason: extra?.reason ?? null },
