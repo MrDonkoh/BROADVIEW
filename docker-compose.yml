@@ -1,0 +1,21 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: broadview-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: broadview
+      POSTGRES_PASSWORD: broadview_dev_password
+      POSTGRES_DB: broadview_control
+    ports:
+      - "5432:5432"
+    volumes:
+      - broadview_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U broadview -d broadview_control"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  broadview_postgres_data:

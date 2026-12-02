@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <rect width="512" height="512" rx="72" fill="#0A192F" />
+  <rect x="32" y="32" width="448" height="448" rx="52" fill="none" stroke="#C5A059" stroke-width="8" />
+  <path d="M256 90 L384 144 V250 C384 336 328 402 256 426 C184 402 128 336 128 250 V144 Z" fill="#132A4A" stroke="#C5A059" stroke-width="10" />
+  <text x="256" y="272" text-anchor="middle" fill="#FFFFFF" font-family="system-ui, -apple-system, sans-serif" font-weight="800" font-size="72" letter-spacing="5">GRIMS</text>
+  <text x="256" y="328" text-anchor="middle" fill="#C5A059" font-family="system-ui, -apple-system, sans-serif" font-weight="700" font-size="28" letter-spacing="8">ACCRA HQ</text>
+</svg>

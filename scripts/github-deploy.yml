@@ -1,0 +1,60 @@
+# GRIMS — automatic deployment to the Contabo server.
+# Every push to the "main" branch: check the code, then log in to the server,
+# pull the new code, rebuild and restart GRIMS. Data (.data) and settings (.env.local)
+# on the server are never touched — they are not in GitHub.
+#
+# Repository secrets needed (GitHub → Settings → Secrets and variables → Actions):
+#   SERVER_HOST     the server's IP address
+#   SERVER_USER     the Linux user GRIMS runs under
+#   SERVER_SSH_KEY  the private key GitHub uses to log in to the server
+name: Deploy GRIMS
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch: {}
+
+concurrency:
+  group: deploy-grims
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Check the code
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Type check
+        run: npx tsc --noEmit
+
+  deploy:
+    name: Deploy to server
+    needs: check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Pull, build and restart on the server
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.SERVER_HOST }}
+          username: ${{ secrets.SERVER_USER }}
+          key: ${{ secrets.SERVER_SSH_KEY }}
+          command_timeout: 20m
+          script: |
+            set -e
+            cd ~/grims
+            # safety copy of the data before every update (keeps the last 10)
+            mkdir -p ~/grims-predeploy
+            tar -czf ~/grims-predeploy/data-$(date +%Y%m%d-%H%M%S).tgz .data .env.local
+            ls -1t ~/grims-predeploy/*.tgz | tail -n +11 | xargs -r rm --
+            git fetch --prune origin main
+            git reset --hard origin/main
+            npm ci
+            npm run build
+            pm2 restart grims --update-env
+            sleep 5
+            curl -fsS -o /dev/null http://127.0.0.1:3000/login && echo "GRIMS is up"

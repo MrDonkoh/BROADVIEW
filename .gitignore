@@ -1,0 +1,19 @@
+node_modules
+.next
+.env
+.env*.local
+.DS_Store
+.data
+tsconfig.tsbuildinfo
+*.backup
+
+# --- Never upload client or staff data to GitHub ---
+docs/ledger-seed-*.json
+docs/*.xlsx
+*.tgz
+scripts/import-gar-staff.mjs
+.data/
+*.log
+docs/*.xlsm
+*.xlsm
+.env.local
