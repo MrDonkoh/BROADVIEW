@@ -77,6 +77,25 @@ export function LedgerWorkspace() {
     await load();
   }
 
+  async function chargeMobileMoney(loan: LoanRow, form: { amountGhs: number; provider: string; phone: string }) {
+    const res = await fetch("/api/ledger/mobile-money/charge", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ loanId: loan.loan.id, amountGhs: form.amountGhs, provider: form.provider, phone: form.phone }),
+    });
+    const json = await res.json();
+    if (!json.ok) {
+      setNotice(json.message || "Could not start the mobile money charge.");
+      return;
+    }
+    setNotice(
+      json.paystack?.display_text ||
+        "Mobile money charge started — ask the client to approve it on their phone. The receipt will post automatically once Paystack confirms."
+    );
+    setSelected(null);
+    await load();
+  }
+
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "1.25rem" }}>
       {data?.summary && (
@@ -166,7 +185,14 @@ export function LedgerWorkspace() {
         </table>
       </div>
 
-      {selected && <PaymentModal loan={selected} onClose={() => setSelected(null)} onSubmit={(form) => recordPayment(selected, form)} />}
+      {selected && (
+        <PaymentModal
+          loan={selected}
+          onClose={() => setSelected(null)}
+          onSubmit={(form) => recordPayment(selected, form)}
+          onMobileMoneyCharge={(form) => chargeMobileMoney(selected, form)}
+        />
+      )}
     </div>
   );
 }
@@ -186,14 +212,19 @@ function PaymentModal({
   loan,
   onClose,
   onSubmit,
+  onMobileMoneyCharge,
 }: {
   loan: LoanRow;
   onClose: () => void;
   onSubmit: (form: { amountGhs: number; method: string; momoReference?: string }) => void;
+  onMobileMoneyCharge: (form: { amountGhs: number; provider: string; phone: string }) => void;
 }) {
   const [amount, setAmount] = useState("");
   const [method, setMethod] = useState("CASH");
   const [momoReference, setMomoReference] = useState("");
+  const [momoMode, setMomoMode] = useState<"manual" | "realtime">("realtime");
+  const [momoProvider, setMomoProvider] = useState("mtn");
+  const [momoPhone, setMomoPhone] = useState("");
 
   return (
     <div
@@ -237,14 +268,52 @@ function PaymentModal({
           </select>
         </label>
         {method === "MOMO" && (
-          <label style={{ fontSize: "0.85rem", color: "var(--grims-ink-secondary)" }}>
-            MoMo reference
-            <input
-              value={momoReference}
-              onChange={(e) => setMomoReference(e.target.value)}
-              style={{ display: "block", width: "100%", marginTop: "0.3rem", padding: "0.55rem 0.7rem", borderRadius: "var(--radius-sm)", border: "1px solid var(--grims-border)" }}
-            />
-          </label>
+          <>
+            <div style={{ display: "flex", gap: "0.5rem", fontSize: "0.8rem" }}>
+              <label style={{ display: "flex", alignItems: "center", gap: "0.3rem" }}>
+                <input type="radio" checked={momoMode === "realtime"} onChange={() => setMomoMode("realtime")} />
+                Collect via mobile money (customer pays now)
+              </label>
+              <label style={{ display: "flex", alignItems: "center", gap: "0.3rem" }}>
+                <input type="radio" checked={momoMode === "manual"} onChange={() => setMomoMode("manual")} />
+                Enter MoMo reference manually
+              </label>
+            </div>
+            {momoMode === "realtime" ? (
+              <>
+                <label style={{ fontSize: "0.85rem", color: "var(--grims-ink-secondary)" }}>
+                  Provider
+                  <select
+                    value={momoProvider}
+                    onChange={(e) => setMomoProvider(e.target.value)}
+                    style={{ display: "block", width: "100%", marginTop: "0.3rem", padding: "0.55rem 0.7rem", borderRadius: "var(--radius-sm)", border: "1px solid var(--grims-border)" }}
+                  >
+                    <option value="mtn">MTN Mobile Money</option>
+                    <option value="vod">Telecel Cash</option>
+                    <option value="atl">AirtelTigo Money</option>
+                  </select>
+                </label>
+                <label style={{ fontSize: "0.85rem", color: "var(--grims-ink-secondary)" }}>
+                  Customer phone number
+                  <input
+                    value={momoPhone}
+                    onChange={(e) => setMomoPhone(e.target.value)}
+                    placeholder="0241234567"
+                    style={{ display: "block", width: "100%", marginTop: "0.3rem", padding: "0.55rem 0.7rem", borderRadius: "var(--radius-sm)", border: "1px solid var(--grims-border)" }}
+                  />
+                </label>
+              </>
+            ) : (
+              <label style={{ fontSize: "0.85rem", color: "var(--grims-ink-secondary)" }}>
+                MoMo reference
+                <input
+                  value={momoReference}
+                  onChange={(e) => setMomoReference(e.target.value)}
+                  style={{ display: "block", width: "100%", marginTop: "0.3rem", padding: "0.55rem 0.7rem", borderRadius: "var(--radius-sm)", border: "1px solid var(--grims-border)" }}
+                />
+              </label>
+            )}
+          </>
         )}
         <div style={{ display: "flex", gap: "0.5rem", marginTop: "0.5rem" }}>
           <button className="grims-btn-ghost" onClick={onClose} style={{ flex: 1 }}>
@@ -253,9 +322,13 @@ function PaymentModal({
           <button
             className="grims-btn-primary"
             style={{ flex: 1 }}
-            onClick={() => onSubmit({ amountGhs: Number(amount), method, momoReference })}
+            onClick={() =>
+              method === "MOMO" && momoMode === "realtime"
+                ? onMobileMoneyCharge({ amountGhs: Number(amount), provider: momoProvider, phone: momoPhone })
+                : onSubmit({ amountGhs: Number(amount), method, momoReference })
+            }
           >
-            Issue receipt
+            {method === "MOMO" && momoMode === "realtime" ? "Request mobile money payment" : "Issue receipt"}
           </button>
         </div>
       </div>

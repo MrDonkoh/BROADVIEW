@@ -188,7 +188,7 @@ export const collections = pgTable("collections", {
   method: text("method").notNull(), // CASH | MOMO | BANK_DEPOSIT | CHEQUE
   momoProvider: text("momo_provider"), // mtn | vod | atl — set when method = MOMO
   momoReference: text("momo_reference"),
-  paystackReference: text("paystack_reference"), // set once a real Paystack mobile-money charge/transfer confirms
+  paystackReference: text("paystack_reference").unique(), // set once a real Paystack mobile-money charge/transfer confirms; unique so a retried webhook delivery can't double-post the same charge
   officerSignatureRef: text("officer_signature_ref"),
   gpsLat: numeric("gps_lat", { precision: 9, scale: 6 }),
   gpsLng: numeric("gps_lng", { precision: 9, scale: 6 }),

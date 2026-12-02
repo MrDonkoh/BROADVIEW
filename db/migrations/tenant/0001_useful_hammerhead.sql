@@ -1,0 +1,1 @@
+ALTER TABLE "collections" ADD CONSTRAINT "collections_paystack_reference_unique" UNIQUE("paystack_reference");
