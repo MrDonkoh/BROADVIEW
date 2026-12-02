@@ -36,6 +36,9 @@ export default async function LedgerPage() {
           <a href="/offices" className="grims-btn-ghost">
             Offices
           </a>
+          <a href="/documents" className="grims-btn-ghost">
+            Documents
+          </a>
         </div>
       </div>
       <p style={{ color: "var(--grims-ink-secondary)", marginBottom: "1.5rem", fontSize: "0.9rem" }}>
