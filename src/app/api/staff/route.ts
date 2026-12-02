@@ -7,6 +7,7 @@ import {
   deactivateStaffAccount,
   listStaffForTenant,
   resetStaffPassword,
+  toSafeStaff,
   updateStaffAccount,
 } from "@/lib/tenant/staff";
 import type { AuthorizerSlot } from "@/types/database";
@@ -42,7 +43,7 @@ export const POST = withTenantContext(async (req: Request) => {
     authorizerSlot: body.authorizerSlot != null ? (Number(body.authorizerSlot) as AuthorizerSlot) : null,
   });
   if (!r.ok) return NextResponse.json({ ok: false, message: r.message }, { status: r.status });
-  return NextResponse.json({ ok: true, staff: r.staff, temporaryPassword: r.temporaryPassword });
+  return NextResponse.json({ ok: true, staff: toSafeStaff(r.staff), temporaryPassword: r.temporaryPassword });
 });
 
 /**
@@ -59,13 +60,13 @@ export const PATCH = withTenantContext(async (req: Request) => {
   if (body.action === "reset-password") {
     const r = await resetStaffPassword(db, user, id);
     if (!r.ok) return NextResponse.json({ ok: false, message: r.message }, { status: r.status });
-    return NextResponse.json({ ok: true, staff: r.staff, temporaryPassword: r.temporaryPassword });
+    return NextResponse.json({ ok: true, staff: toSafeStaff(r.staff), temporaryPassword: r.temporaryPassword });
   }
 
   if (body.action === "deactivate") {
     const r = await deactivateStaffAccount(db, user, id);
     if (!r.ok) return NextResponse.json({ ok: false, message: r.message }, { status: r.status });
-    return NextResponse.json({ ok: true, staff: r.staff });
+    return NextResponse.json({ ok: true, staff: toSafeStaff(r.staff) });
   }
 
   const r = await updateStaffAccount(db, user, id, {
@@ -76,5 +77,5 @@ export const PATCH = withTenantContext(async (req: Request) => {
     authorizerSlot: body.authorizerSlot != null ? (Number(body.authorizerSlot) as AuthorizerSlot) : undefined,
   });
   if (!r.ok) return NextResponse.json({ ok: false, message: r.message }, { status: r.status });
-  return NextResponse.json({ ok: true, staff: r.staff });
+  return NextResponse.json({ ok: true, staff: toSafeStaff(r.staff) });
 });

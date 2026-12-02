@@ -18,6 +18,13 @@ import { auditLogs, offices, users } from "../../../db/tenant-schema/schema";
 
 type TenantDb = NodePgDatabase<typeof tenantSchema>;
 export type StaffRow = typeof users.$inferSelect;
+export type SafeStaffRow = Omit<StaffRow, "passwordHash">;
+
+/** Strips the scrypt hash before a staff row crosses the API boundary — never send this to a client. */
+export function toSafeStaff(row: StaffRow): SafeStaffRow {
+  const { passwordHash, ...safe } = row;
+  return safe;
+}
 
 function genId(prefix: string): string {
   return `${prefix}-${Date.now().toString(36)}-${randomBytes(3).toString("hex")}`;
@@ -187,7 +194,7 @@ export async function listStaffForTenant(db: TenantDb, user: SessionUser, filter
     }
     out.push(row);
   }
-  return { total: out.length, items: out };
+  return { total: out.length, items: out.map((row) => ({ ...row, staff: toSafeStaff(row.staff) })) };
 }
 
 export interface CreateStaffInput {

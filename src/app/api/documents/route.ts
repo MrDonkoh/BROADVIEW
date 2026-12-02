@@ -2,7 +2,7 @@ export const dynamic = "force-dynamic";
 import { NextRequest, NextResponse } from "next/server";
 import { withTenantContext } from "@/lib/tenant/resolve";
 import { getTenantDb } from "@/lib/tenant/db";
-import { authorizeDocument, listDocumentsForTenant, rejectDocument, uploadDocument } from "@/lib/tenant/documents";
+import { authorizeDocument, listDocumentsForTenant, rejectDocument, toSafeDocument, uploadDocument } from "@/lib/tenant/documents";
 import { requireUser } from "../ledger/_shared";
 
 /** GET /api/documents?officeId=&clientId=&loanId=&category=&status= */
@@ -36,7 +36,7 @@ export const POST = withTenantContext(async (req: Request) => {
     relatedLoanId: body.loanId ?? null,
   });
   if (!r.ok) return NextResponse.json({ ok: false, message: r.message }, { status: r.status });
-  return NextResponse.json({ ok: true, document: r.document });
+  return NextResponse.json({ ok: true, document: toSafeDocument(r.document) });
 });
 
 /**
@@ -58,5 +58,5 @@ export const PATCH = withTenantContext(async (req: Request) => {
       ? await authorizeDocument(db, user, documentId)
       : await rejectDocument(db, user, documentId, String(body.remarks || ""));
   if (!r.ok) return NextResponse.json({ ok: false, message: r.message }, { status: r.status });
-  return NextResponse.json({ ok: true, document: r.document });
+  return NextResponse.json({ ok: true, document: toSafeDocument(r.document) });
 });

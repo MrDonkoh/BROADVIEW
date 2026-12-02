@@ -7,10 +7,17 @@ const TENANT_SLUG_HEADER = "x-broadview-tenant-slug";
 const TENANT_PUBLIC_PATHS = ["/login", "/offline", "/manifest.webmanifest", "/sw.js"];
 const ADMIN_PUBLIC_PATHS = ["/admin-panel/login"];
 
-// Large-body routes excluded from middleware for the same reason GRIMS
-// excluded all of /api/: Next.js buffers/limits request bodies for paths
-// middleware runs on, which cut off big document uploads.
-const EXCLUDED_API_PREFIXES = ["/api/documents", "/api/offline", "/api/gallery"];
+// Phase 1 excluded /api/documents, /api/offline and /api/gallery here,
+// reasoning that Next.js buffers/limits request bodies for paths
+// middleware runs on and that would cut off big document uploads. That's
+// moot now: middleware never reads the request body (only headers/
+// cookies/hostname below), and next.config's `middlewareClientMaxBodySize:
+// "70mb"` experiment already raises the real limit. Worse, these three
+// route groups are now wired onto withTenantContext (Phase 3's
+// documents/offline/gallery port), which needs the x-broadview-tenant-slug
+// header this function sets below — skipping middleware for them left
+// every request to those routes 500ing with "no tenant slug header."
+const EXCLUDED_API_PREFIXES: string[] = [];
 
 function publicUrl(req: NextRequest, path: string): URL {
   const host = req.headers.get("x-forwarded-host") ?? req.headers.get("host");

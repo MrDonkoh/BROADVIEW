@@ -2,7 +2,7 @@ export const dynamic = "force-dynamic";
 import { NextRequest, NextResponse } from "next/server";
 import { withTenantContext } from "@/lib/tenant/resolve";
 import { getTenantDb } from "@/lib/tenant/db";
-import { authorizeDocument, rejectDocument } from "@/lib/tenant/documents";
+import { authorizeDocument, rejectDocument, toSafeDocument } from "@/lib/tenant/documents";
 import { requireUser } from "../../../ledger/_shared";
 
 /** PATCH /api/documents/:id/quarantine { decision: "APPROVE" | "REJECT", reason? } */
@@ -17,5 +17,5 @@ export const PATCH = withTenantContext(async (req: Request, { params }: { params
       ? await authorizeDocument(db, user, id)
       : await rejectDocument(db, user, id, String(body.reason || ""));
   if (!r.ok) return NextResponse.json({ ok: false, message: r.message }, { status: r.status });
-  return NextResponse.json({ ok: true, document: r.document });
+  return NextResponse.json({ ok: true, document: toSafeDocument(r.document) });
 });

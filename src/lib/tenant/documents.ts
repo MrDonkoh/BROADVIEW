@@ -20,6 +20,13 @@ import { auditLogs, clients, documents, loans, offices, users } from "../../../d
 
 type TenantDb = NodePgDatabase<typeof tenantSchema>;
 export type DocumentRow = typeof documents.$inferSelect;
+export type SafeDocumentRow = Omit<DocumentRow, "storagePath">;
+
+/** Strips the on-disk vault path before a document row crosses the API boundary. */
+export function toSafeDocument(row: DocumentRow): SafeDocumentRow {
+  const { storagePath, ...safe } = row;
+  return safe;
+}
 
 function genId(prefix: string): string {
   return `${prefix}-${Date.now().toString(36)}-${randomBytes(3).toString("hex")}`;
@@ -140,7 +147,7 @@ export async function listDocumentsForTenant(db: TenantDb, user: SessionUser, fi
     if (filters.mimeTypePrefix && !row.document.mimeType.startsWith(filters.mimeTypePrefix)) continue;
     out.push(row);
   }
-  return { total: out.length, items: out };
+  return { total: out.length, items: out.map((row) => ({ ...row, document: toSafeDocument(row.document) })) };
 }
 
 export async function getDocumentRecord(db: TenantDb, user: SessionUser, documentId: string): Promise<DocumentRow | null> {
