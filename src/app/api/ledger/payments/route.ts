@@ -2,7 +2,7 @@ export const dynamic = "force-dynamic";
 import { NextRequest, NextResponse } from "next/server";
 import { withTenantContext } from "@/lib/tenant/resolve";
 import { getTenantDb } from "@/lib/tenant/db";
-import { recordPayment, type CollectionMethod } from "@/lib/tenant/ledger";
+import { recordPayment, sendReceiptSms, type CollectionMethod } from "@/lib/tenant/ledger";
 import { requireUser } from "../_shared";
 
 /** POST /api/ledger/payments — record a field/office collection and issue a receipt */
@@ -23,5 +23,6 @@ export const POST = withTenantContext(async (req: Request) => {
     gpsLng: typeof body.gpsLng === "number" ? body.gpsLng : null,
   });
   if (!r.ok) return NextResponse.json({ ok: false, message: r.message }, { status: r.status });
-  return NextResponse.json({ ok: true, collection: r.collection, receipt: r.receipt, computed: r.computed });
+  const sms = await sendReceiptSms(db, { collection: r.collection, receipt: r.receipt, computed: r.computed, officerName: user.fullName });
+  return NextResponse.json({ ok: true, collection: r.collection, receipt: r.receipt, computed: r.computed, sms });
 });

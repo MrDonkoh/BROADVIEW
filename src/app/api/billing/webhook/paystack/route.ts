@@ -5,7 +5,7 @@ import { getControlDb, controlSchema } from "../../../../../lib/control/db";
 import { provisionTenant } from "../../../../../lib/provisioning/create-tenant";
 import { getTenantDbByConnection } from "../../../../../lib/tenant/db";
 import { users as tenantUsers } from "../../../../../../db/tenant-schema/schema";
-import { recordPayment, type CollectionMethod } from "../../../../../lib/tenant/ledger";
+import { recordPayment, sendReceiptSms, type CollectionMethod } from "../../../../../lib/tenant/ledger";
 import type { SessionUser } from "../../../../../types/database";
 
 interface ProvisioningMetadata {
@@ -103,6 +103,7 @@ async function handleLedgerCollection(meta: LedgerCollectionMetadata, reference:
     // recordPayment doesn't special-case that message, so check first.
     return NextResponse.json({ error: `Could not post ledger collection: ${result.message}` }, { status: result.status });
   }
+  await sendReceiptSms(tenantDb, { collection: result.collection, receipt: result.receipt, computed: result.computed, officerName: actor.fullName });
   return NextResponse.json({ status: "ok", collection: result.collection.id, receipt: result.receipt.receiptNumber });
 }
 

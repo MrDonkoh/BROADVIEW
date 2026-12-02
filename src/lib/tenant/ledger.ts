@@ -14,11 +14,13 @@ import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import type { SessionUser } from "@/types/database";
 import { canAccessOfficeRecord, hasCrossOfficeAccess } from "@/lib/server/rbac";
+import { normalizeGhanaPhone, receiptSmsText, sendSms, type SmsResult } from "@/lib/server/sms";
 import * as tenantSchema from "../../../db/tenant-schema/schema";
 import {
   auditLogs,
   clients,
   collections,
+  groups,
   loanProducts,
   loanWriteoffs,
   loans,
@@ -574,4 +576,128 @@ export async function updateLoanStatus(
   });
 
   return { ok: true, loan: updated };
+}
+
+/**
+ * Best-effort receipt SMS, fired after a successful recordPayment()/
+ * recordOfficeReceipt() call. Never throws — a failed send must not undo an
+ * already-recorded payment. Returns null when there's no phone to text or
+ * no SMS gateway is configured, so callers can skip surfacing anything.
+ */
+export async function sendReceiptSms(
+  db: TenantDb,
+  params: { collection: CollectionRow; receipt: typeof receipts.$inferSelect; computed: ComputedLoan; officerName: string }
+): Promise<SmsResult | null> {
+  try {
+    const [client] = await db.select().from(clients).where(eq(clients.id, params.collection.clientId)).limit(1);
+    if (!client?.phone) return null;
+    const phone233 = normalizeGhanaPhone(client.phone);
+    if (!phone233) return null;
+
+    const [loan] = await db.select({ loanNumber: loans.loanNumber }).from(loans).where(eq(loans.id, params.collection.loanId)).limit(1);
+    const text = receiptSmsText(
+      {
+        receiptNumber: params.receipt.receiptNumber,
+        amount: num(params.collection.amountGhs),
+        method: params.collection.method,
+        reference: params.collection.momoReference || params.collection.paystackReference,
+        createdAt: params.receipt.issuedAt.toISOString(),
+        balanceAfter: params.computed.outstandingGhs,
+        officerName: params.officerName,
+      },
+      { clientName: client.fullName, loanNumber: loan?.loanNumber || "" }
+    );
+    const result = await sendSms(phone233, text);
+    return result;
+  } catch {
+    // Best-effort — a reachability/parsing failure in the SMS gateway must never surface to the caller.
+    return null;
+  }
+}
+
+export interface BulkCollectionRow {
+  loanId: string;
+  amountGhs: number;
+  method: CollectionMethod;
+  momoProvider?: string | null;
+  momoReference?: string | null;
+}
+
+export type BulkCollectionRowResult =
+  | { loanId: string; ok: true; collection: CollectionRow; receipt: typeof receipts.$inferSelect; computed: ComputedLoan }
+  | { loanId: string; ok: false; status: number; message: string };
+
+export type BulkCollectionResult =
+  | { ok: true; results: BulkCollectionRowResult[] }
+  | { ok: false; status: number; message: string };
+
+/**
+ * Posts a group-collection sheet: one recordPayment() per row. Every loan in
+ * the batch must belong to a client in `groupId`, and the caller must have
+ * office access to that group — the whole batch is rejected up front if
+ * either check fails. Individual rows can still fail afterward (insufficient
+ * funds info, wrong loan status, etc.) — those are reported per-row rather
+ * than rolling back the rows that already succeeded, since a field officer
+ * needs to know which collections actually posted, not an all-or-nothing
+ * transaction across a dozen independent households.
+ */
+export async function recordBulkGroupCollection(
+  db: TenantDb,
+  user: SessionUser,
+  groupId: string,
+  rows: BulkCollectionRow[]
+): Promise<BulkCollectionResult> {
+  if (!canRecordPayments(user)) {
+    return { ok: false, status: 403, message: "Your role does not permit recording payments." };
+  }
+  if (!rows.length) return { ok: false, status: 400, message: "No collection rows were submitted." };
+
+  const [group] = await db.select().from(groups).where(eq(groups.id, groupId)).limit(1);
+  if (!group || !canAccessOfficeRecord(user, group.officeId)) {
+    return { ok: false, status: 404, message: "Group not found in your office scope." };
+  }
+
+  const loanIds = rows.map((r) => r.loanId);
+  const memberLoans = await db
+    .select({ loanId: loans.id, clientGroupId: clients.groupId })
+    .from(loans)
+    .innerJoin(clients, eq(loans.clientId, clients.id))
+    .where(inArray(loans.id, loanIds));
+  const loanGroupById = new Map(memberLoans.map((r) => [r.loanId, r.clientGroupId]));
+  const stray = loanIds.find((id) => loanGroupById.get(id) !== groupId);
+  if (stray) {
+    return { ok: false, status: 400, message: `Loan ${stray} is not a member of this group.` };
+  }
+
+  const results: BulkCollectionRowResult[] = [];
+  for (const row of rows) {
+    const r = await recordPayment(db, user, {
+      loanId: row.loanId,
+      amountGhs: row.amountGhs,
+      method: row.method,
+      momoProvider: row.momoProvider ?? null,
+      momoReference: row.momoReference ?? null,
+      // A bulk group sheet is a paper-collection-style batch entered by the officer at the
+      // meeting, not an individually re-signed receipt per member — the officer's single
+      // signature for the sheet covers every row.
+      officerSignatureRef: "bulk-group-sheet",
+    });
+    results.push(r.ok ? { loanId: row.loanId, ...r } : { loanId: row.loanId, ok: false, status: r.status, message: r.message });
+  }
+
+  await db.insert(auditLogs).values({
+    id: genId("audit"),
+    actorId: user.uid,
+    actionType: "BULK_GROUP_COLLECTION",
+    targetType: "group",
+    targetId: groupId,
+    detail: {
+      rowCount: rows.length,
+      succeeded: results.filter((r) => r.ok).length,
+      failed: results.filter((r) => !r.ok).length,
+    },
+    createdAt: new Date(),
+  });
+
+  return { ok: true, results };
 }
