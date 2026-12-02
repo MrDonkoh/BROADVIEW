@@ -30,17 +30,17 @@ import {
   receipts,
 } from "../../../db/tenant-schema/schema";
 
-type TenantDb = NodePgDatabase<typeof tenantSchema>;
-type LoanRow = typeof loans.$inferSelect;
-type CollectionRow = typeof collections.$inferSelect;
+export type TenantDb = NodePgDatabase<typeof tenantSchema>;
+export type LoanRow = typeof loans.$inferSelect;
+export type CollectionRow = typeof collections.$inferSelect;
 
 export type LoanStatus = "APPLIED" | "PENDING_AUTHORIZATION" | "APPROVED" | "DISBURSED" | "CLOSED" | "WRITTEN_OFF";
 export type ComputedLoanStatus = "ACTIVE" | "IN_ARREARS" | "CLOSED";
 export type CollectionMethod = "CASH" | "MOMO" | "BANK_DEPOSIT" | "CHEQUE";
 const COLLECTION_METHODS: CollectionMethod[] = ["CASH", "MOMO", "BANK_DEPOSIT", "CHEQUE"];
 
-const round2 = (n: number) => Math.round(n * 100) / 100;
-const num = (v: string | number | null | undefined): number => (v == null ? 0 : Number(v)) || 0;
+export const round2 = (n: number) => Math.round(n * 100) / 100;
+export const num = (v: string | number | null | undefined): number => (v == null ? 0 : Number(v)) || 0;
 
 function addMonths(d: Date, n: number): Date {
   const r = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + n, 1));
@@ -61,6 +61,20 @@ export interface ComputedLoan {
 }
 
 /**
+ * Shared simple-interest formula, factored out of computeLoan() so the GL
+ * module (src/lib/tenant/accounting.ts) can compute the same total
+ * interest figure for accrual purposes without the two formulas drifting
+ * apart. ratePerMonthPct is a percent value (e.g. 2 means 2%), so it's
+ * divided by 100 here — unlike the legacy GRIMS ledger's ratePerMonth,
+ * which was already stored as a plain fraction (0.02).
+ */
+export function computeTotalInterest(loan: Pick<LoanRow, "principalAmountGhs" | "ratePerMonthPct" | "agreedInterestGhs" | "tenureMonths">): number {
+  const principal = num(loan.principalAmountGhs);
+  const tenure = loan.tenureMonths || 0;
+  return loan.agreedInterestGhs != null ? num(loan.agreedInterestGhs) : principal * (num(loan.ratePerMonthPct) / 100) * tenure;
+}
+
+/**
  * Direct port of computeLedgerLoan()'s math onto the new schema's field
  * names. Loans that are APPLIED/APPROVED/WRITTEN_OFF have no disbursement
  * to measure arrears against, so their stored `status` passes through
@@ -69,13 +83,7 @@ export interface ComputedLoan {
 export function computeLoan(loan: LoanRow, loanCollections: CollectionRow[], asAt: Date = new Date()): ComputedLoan {
   const principal = num(loan.principalAmountGhs);
   const tenure = loan.tenureMonths || 0;
-  // ratePerMonthPct is a percent value (e.g. 2 means 2%), so it's divided by
-  // 100 here — unlike the legacy GRIMS ledger's ratePerMonth, which was
-  // already stored as a plain fraction (0.02).
-  const interest =
-    loan.agreedInterestGhs != null
-      ? num(loan.agreedInterestGhs)
-      : principal * (num(loan.ratePerMonthPct) / 100) * tenure;
+  const interest = computeTotalInterest(loan);
   const totalRepayable = principal + interest;
   const totalPaid = loanCollections.reduce((s, c) => s + num(c.amountGhs), 0);
   const outstanding = totalRepayable - totalPaid;

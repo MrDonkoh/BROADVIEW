@@ -6,6 +6,8 @@ import { getTenantDbByConnection } from "@/lib/tenant/db";
 import { users } from "../../../../db/tenant-schema/schema";
 import { eq } from "drizzle-orm";
 import { verifySignedSessionToken, SESSION_COOKIE_NAME } from "@/lib/server/crypto-auth";
+import { canViewAccountingReports } from "@/lib/tenant/accounting";
+import type { SessionUser } from "@/types/database";
 import { LedgerWorkspace } from "./LedgerWorkspace";
 
 export const dynamic = "force-dynamic";
@@ -39,6 +41,11 @@ export default async function LedgerPage() {
           <a href="/documents" className="grims-btn-ghost">
             Documents
           </a>
+          {canViewAccountingReports(user as unknown as SessionUser) && (
+            <a href="/ledger/gl" className="grims-btn-ghost">
+              General Ledger
+            </a>
+          )}
         </div>
       </div>
       <p style={{ color: "var(--grims-ink-secondary)", marginBottom: "1.5rem", fontSize: "0.9rem" }}>
