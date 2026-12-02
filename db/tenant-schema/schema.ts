@@ -221,6 +221,30 @@ export const receiptNumberSeq = pgSequence("receipt_number_seq", {
   minValue: 1,
 });
 
+// Phase 3 — KYC/loan document vault. Files live on local disk under a
+// tenant-scoped vault directory (see src/lib/tenant/storage.ts); this row
+// never stores the bytes, only where to find them and what the security
+// pipeline (src/lib/tenant/document-security/) decided about them.
+export const documents = pgTable("documents", {
+  id: text("id").primaryKey(),
+  category: text("category").notNull(), // KYC_ID | LOAN_AGREEMENT | COLLATERAL | OTHER
+  relatedClientId: text("related_client_id").references(() => clients.id),
+  relatedLoanId: text("related_loan_id").references(() => loans.id),
+  officeId: text("office_id").notNull().references(() => offices.id),
+  fileName: text("file_name").notNull(),
+  mimeType: text("mime_type").notNull(),
+  sizeBytes: integer("size_bytes").notNull(),
+  storagePath: text("storage_path").notNull(),
+  checksumSha256: text("checksum_sha256").notNull(),
+  status: text("status").notNull().default("PENDING_REVIEW"), // PENDING_REVIEW | APPROVED | REJECTED | QUARANTINED
+  uploadedById: text("uploaded_by_id").notNull().references(() => users.id),
+  authorizedById: text("authorized_by_id").references(() => users.id),
+  authorizedAt: timestamp("authorized_at", { withTimezone: true }),
+  retentionCategory: text("retention_category"),
+  retentionHoldUntil: timestamp("retention_hold_until", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 export const auditLogs = pgTable("audit_logs", {
   id: text("id").primaryKey(),
   actorId: text("actor_id"),
