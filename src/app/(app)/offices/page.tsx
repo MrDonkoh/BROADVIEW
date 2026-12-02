@@ -1,0 +1,39 @@
+import { headers } from "next/headers";
+import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
+import { resolveTenantFromHeaders } from "@/lib/tenant/resolve";
+import { getTenantDbByConnection } from "@/lib/tenant/db";
+import { users } from "../../../../db/tenant-schema/schema";
+import { eq } from "drizzle-orm";
+import { verifySignedSessionToken, SESSION_COOKIE_NAME } from "@/lib/server/crypto-auth";
+import { OfficesWorkspace } from "./OfficesWorkspace";
+
+export const dynamic = "force-dynamic";
+
+export default async function OfficesPage() {
+  const h = await headers();
+  const tenant = await resolveTenantFromHeaders(h);
+  const cookieStore = await cookies();
+  const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
+  const payload = token ? verifySignedSessionToken(token) : null;
+  if (!payload) redirect("/login");
+
+  const db = getTenantDbByConnection(tenant);
+  const [user] = await db.select().from(users).where(eq(users.id, payload.uid)).limit(1);
+  if (!user || user.status !== "ACTIVE") redirect("/login");
+
+  return (
+    <main style={{ padding: "2rem", background: "var(--grims-bg)", minHeight: "100vh" }}>
+      <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", marginBottom: "0.25rem" }}>
+        <h1 style={{ fontSize: "1.5rem", fontWeight: 600 }}>Offices</h1>
+        <a href="/ledger" className="grims-btn-ghost">
+          Back to ledger
+        </a>
+      </div>
+      <p style={{ color: "var(--grims-ink-secondary)", marginBottom: "1.5rem", fontSize: "0.9rem" }}>
+        Head office and branch offices for {user.officeName || "your organisation"}.
+      </p>
+      <OfficesWorkspace />
+    </main>
+  );
+}

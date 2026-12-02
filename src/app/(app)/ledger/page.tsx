@@ -26,9 +26,17 @@ export default async function LedgerPage() {
     <main style={{ padding: "2rem", background: "var(--grims-bg)", minHeight: "100vh" }}>
       <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", marginBottom: "0.25rem" }}>
         <h1 style={{ fontSize: "1.5rem", fontWeight: 600 }}>Repayment ledger</h1>
-        <a href="/ledger/clients" className="grims-btn-ghost">
-          Clients
-        </a>
+        <div style={{ display: "flex", gap: "0.5rem" }}>
+          <a href="/ledger/clients" className="grims-btn-ghost">
+            Clients
+          </a>
+          <a href="/staff" className="grims-btn-ghost">
+            Staff
+          </a>
+          <a href="/offices" className="grims-btn-ghost">
+            Offices
+          </a>
+        </div>
       </div>
       <p style={{ color: "var(--grims-ink-secondary)", marginBottom: "1.5rem", fontSize: "0.9rem" }}>
         Loans, collections and receipts for {user.officeName || "your office"}.
