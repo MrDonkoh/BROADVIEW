@@ -1,4 +1,4 @@
-name: Deploy GRIMS
+name: Deploy BROADVIEW
 
 on:
   push:
@@ -6,7 +6,7 @@ on:
   workflow_dispatch: {}
 
 concurrency:
-  group: deploy-grims
+  group: deploy-broadview
   cancel-in-progress: false
 
 jobs:
@@ -37,22 +37,22 @@ jobs:
           command_timeout: 20m
           script: |
             set -e
-            cd ~/grims
-            mkdir -p ~/grims-predeploy
-            tar --warning=no-file-changed -czf ~/grims-predeploy/data-$(date +%Y%m%d-%H%M%S).tgz .data .env.local || [ $? -eq 1 ]
-            ls -1t ~/grims-predeploy/*.tgz | tail -n +11 | xargs -r rm --
+            cd ~/broadview
+            mkdir -p ~/broadview-predeploy
+            tar --warning=no-file-changed -czf ~/broadview-predeploy/data-$(date +%Y%m%d-%H%M%S).tgz .data .env.local || [ $? -eq 1 ]
+            ls -1t ~/broadview-predeploy/*.tgz | tail -n +11 | xargs -r rm --
             git fetch --prune origin main
             git reset --hard origin/main
             npm ci
             npm run build
-            pm2 restart grims --update-env
+            pm2 restart broadview --update-env
             for i in $(seq 1 30); do
               sleep 2
-              if curl -fsS -o /dev/null http://127.0.0.1:3000/login; then
-                echo "GRIMS is up (after $((i*2))s)"
+              if curl -fsS -o /dev/null http://127.0.0.1:3001/login; then
+                echo "BROADVIEW is up (after $((i*2))s)"
                 exit 0
               fi
             done
-            echo "GRIMS did not answer within 60s"
-            pm2 logs grims --lines 40 --nostream
+            echo "BROADVIEW did not answer within 60s"
+            pm2 logs broadview --lines 40 --nostream
             exit 1
