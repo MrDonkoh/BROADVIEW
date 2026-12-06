@@ -20,11 +20,21 @@ async function main() {
   const client = new pg.Client({ connectionString: CONTROL_DATABASE_URL });
   await client.connect();
 
-  await client.query(
-    `insert into plans (code, name, price_minor_units, currency, billing_interval, is_active)
-     values ('starter', 'Starter', 50000, 'GHS', 'monthly', true)
-     on conflict (code) do nothing`
-  );
+  // Keep in sync with src/lib/shared/pricing-plans.ts (that file drives the
+  // marketing-site/signup display; this is what checkout actually charges).
+  const plans = [
+    ["starter", "Starter", 25000],
+    ["growth", "Growth", 35000],
+    ["scale", "Scale", 50000],
+  ];
+  for (const [code, name, priceMinorUnits] of plans) {
+    await client.query(
+      `insert into plans (code, name, price_minor_units, currency, billing_interval, is_active)
+       values ($1, $2, $3, 'GHS', 'monthly', true)
+       on conflict (code) do update set name = excluded.name, price_minor_units = excluded.price_minor_units, is_active = true`,
+      [code, name, priceMinorUnits]
+    );
+  }
 
   await client.query(
     `insert into super_admins (email, password_hash)
@@ -33,7 +43,7 @@ async function main() {
     [ADMIN_EMAIL.toLowerCase(), hashPasswordScrypt(ADMIN_PASSWORD)]
   );
 
-  console.log(`Seeded "starter" plan and super admin ${ADMIN_EMAIL} (password: ${ADMIN_PASSWORD})`);
+  console.log(`Seeded plans (${plans.map(([c]) => c).join(", ")}) and super admin ${ADMIN_EMAIL} (password: ${ADMIN_PASSWORD})`);
   console.log("Change SEED_ADMIN_EMAIL / SEED_ADMIN_PASSWORD env vars to pick your own before running in anything but local dev.");
 
   await client.end();

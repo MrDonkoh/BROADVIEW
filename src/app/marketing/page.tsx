@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Banknote, CloudOff, ShieldCheck, Smartphone, Palette, Database, ArrowRight, CheckCircle2 } from "lucide-react";
 import { Showcase } from "@/components/landing/Showcase";
+import { PRICING_PLANS } from "@/lib/shared/pricing-plans";
 import { Reveal, Magnetic, TiltCard } from "./_components/effects";
 
 const FEATURES = [
@@ -163,22 +164,53 @@ export default function MarketingHomePage() {
       {/* ── Pricing ───────────────────────────────────────────────────────── */}
       <section id="pricing" className="relative z-10 mx-auto max-w-[1200px] px-5 py-16">
         <Reveal>
-          <TiltCard className="grims-card mx-auto max-w-xl rounded-[var(--radius-xl)] p-10 text-center" max={5}>
-            <span className="grims-eyebrow">Starter plan</span>
-            <div className="mt-3 flex items-end justify-center gap-1">
-              <span className="grims-display text-[48px] text-[var(--grims-ink)]">GH₵ 350</span>
-              <span className="mb-2 text-[14px] text-[var(--grims-ink-tertiary)]">/ month</span>
-            </div>
-            <p className="mt-3 text-[13.5px] text-[var(--grims-ink-secondary)]">
-              Everything you need to run your lending operation — one workspace, unlimited staff seats.
-            </p>
-            <Magnetic strength={12}>
-              <Link href="/signup" className="grims-btn-primary mt-6 !px-8 !py-4 !text-[14px] shadow-lg">
-                Start your workspace <ArrowRight className="h-4 w-4" />
-              </Link>
-            </Magnetic>
-          </TiltCard>
+          <div className="mx-auto max-w-xl text-center">
+            <span className="grims-eyebrow">Simple, transparent pricing</span>
+            <h2 className="mt-3 grims-display text-[32px] text-[var(--grims-ink)] sm:text-[38px]">
+              Pick the plan that fits your organisation.
+            </h2>
+          </div>
         </Reveal>
+        <div className="mt-10 grid gap-5 lg:grid-cols-3">
+          {PRICING_PLANS.map((p, i) => (
+            <Reveal key={p.code} delay={i * 80}>
+              <div className="relative h-full">
+                <TiltCard
+                  className={`grims-card h-full rounded-[var(--radius-xl)] p-8 pt-10 text-center ${p.highlight ? "ring-2 ring-[var(--grims-gold)]" : ""}`}
+                  max={6}
+                >
+                {p.highlight && (
+                  <span className="mx-auto mb-3 inline-block rounded-full bg-[var(--grims-gold)] px-3 py-1 text-[10.5px] font-bold uppercase tracking-wide text-white">
+                    Most popular
+                  </span>
+                )}
+                <span className="grims-eyebrow">{p.name}</span>
+                <div className="mt-3 flex items-end justify-center gap-1">
+                  <span className="grims-display text-[40px] text-[var(--grims-ink)]">GH₵{p.priceGhs}</span>
+                  <span className="mb-2 text-[13px] text-[var(--grims-ink-tertiary)]">/ month</span>
+                </div>
+                <p className="mt-2 text-[13px] text-[var(--grims-ink-secondary)]">{p.tagline}</p>
+                <ul className="mt-5 space-y-2.5 text-left">
+                  {p.features.map((f) => (
+                    <li key={f} className="flex items-start gap-2 text-[13px] text-[var(--grims-ink-secondary)]">
+                      <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[var(--grims-success)]" />
+                      {f}
+                    </li>
+                  ))}
+                </ul>
+                <Magnetic strength={12}>
+                  <Link
+                    href={`/signup?plan=${p.code}`}
+                    className={p.highlight ? "grims-btn-primary mt-7 w-full !py-3.5 !text-[14px] shadow-lg" : "grims-btn-ghost mt-7 w-full !py-3.5 !text-[14px]"}
+                  >
+                    Start with {p.name} <ArrowRight className="h-4 w-4" />
+                  </Link>
+                </Magnetic>
+                </TiltCard>
+              </div>
+            </Reveal>
+          ))}
+        </div>
       </section>
 
       {/* ── Final CTA band ──────────────────────────────────────────────────── */}
