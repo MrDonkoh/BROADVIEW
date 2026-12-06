@@ -52,7 +52,7 @@ export async function POST(req: NextRequest) {
   if (shouldDisableLegacyJsonStore()) return legacyJsonStoreDisabled();
   const user = await getServerSessionUser(req);
   if (!user || user.status !== "ACTIVE") return NextResponse.json({ ok: false, message: "Authentication required." }, { status: 401 });
-  if (user.mustChangePassword) return NextResponse.json({ ok: false, message: "Change your temporary password first." }, { status: 403 });
+  if (user.mustChangePassword && !user.isImpersonating) return NextResponse.json({ ok: false, message: "Change your temporary password first." }, { status: 403 });
   if (!process.env.GEMINI_API_KEY) return NextResponse.json({ ok: false, message: "The assistant isn't switched on yet: the server has no GEMINI_API_KEY." }, { status: 503 });
   if (limited(user.uid)) return NextResponse.json({ ok: false, message: "You're asking very quickly — give it a few seconds." }, { status: 429 });
 

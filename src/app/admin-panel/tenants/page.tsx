@@ -1,7 +1,8 @@
-import Link from "next/link";
 import { getControlDb, controlSchema } from "../../../lib/control/db";
 import { desc } from "drizzle-orm";
 import { TenantStatusButton } from "./TenantStatusButton";
+import { ImpersonateButton } from "./ImpersonateButton";
+import { AdminNav } from "../AdminNav";
 
 export const dynamic = "force-dynamic";
 
@@ -11,12 +12,8 @@ export default async function TenantsPage() {
 
   return (
     <main style={{ padding: "2rem", background: "var(--grims-bg)", minHeight: "100vh" }}>
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "1.5rem" }}>
-        <h1 style={{ fontSize: "1.5rem", fontWeight: 600 }}>Tenants</h1>
-        <Link href="/signups" style={{ fontSize: "0.85rem", color: "var(--grims-navy)", fontWeight: 600 }}>
-          Signups awaiting payment →
-        </Link>
-      </div>
+      <h1 style={{ fontSize: "1.5rem", fontWeight: 600, marginBottom: "1rem" }}>Tenants</h1>
+      <AdminNav active="tenants" />
       <table style={{ width: "100%", background: "var(--grims-surface)", borderRadius: "var(--radius-md)" }}>
         <thead>
           <tr style={{ textAlign: "left", borderBottom: "1px solid var(--grims-border)" }}>
@@ -36,8 +33,9 @@ export default async function TenantsPage() {
               <td style={cellStyle}>{t.ownerEmail}</td>
               <td style={cellStyle}>{t.status}</td>
               <td style={cellStyle}>{new Date(t.createdAt).toLocaleDateString()}</td>
-              <td style={cellStyle}>
+              <td style={{ ...cellStyle, display: "flex", gap: "0.5rem" }}>
                 <TenantStatusButton tenantId={t.id} currentStatus={t.status} />
+                {t.status === "active" && <ImpersonateButton tenantId={t.id} />}
               </td>
             </tr>
           ))}

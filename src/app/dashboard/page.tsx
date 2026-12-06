@@ -11,7 +11,7 @@ export default async function DashboardPage() {
     redirect("/login");
   }
 
-  if (user.mustChangePassword) {
+  if (user.mustChangePassword && !user.isImpersonating) {
     redirect("/login");
   }
 

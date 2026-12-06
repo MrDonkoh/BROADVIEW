@@ -70,6 +70,7 @@ export interface SignedSessionPayload {
   employeeId: string;
   iat: number;
   exp: number;
+  imp?: boolean;
 }
 
 /**
@@ -77,7 +78,8 @@ export interface SignedSessionPayload {
  */
 export function createSignedSessionToken(
   user: SessionUser,
-  rememberSession = false
+  rememberSession = false,
+  options?: { impersonation?: boolean }
 ): string {
   const nowSec = Math.floor(Date.now() / 1000);
   const ttlSec = rememberSession ? 60 * 60 * 24 * 7 : 60 * 60 * 8; // 7 days or 8 hours
@@ -89,6 +91,7 @@ export function createSignedSessionToken(
     employeeId: user.employeeId,
     iat: nowSec,
     exp: nowSec + ttlSec,
+    ...(options?.impersonation ? { imp: true } : {}),
   };
   const encodedPayload = Buffer.from(JSON.stringify(payload), "utf8").toString(
     "base64url"

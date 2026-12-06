@@ -58,6 +58,7 @@ export async function getServerSessionUser(req?: NextRequest): Promise<SessionUs
     authorizerSlot: (liveUser.authorizerSlot as SessionUser["authorizerSlot"]) ?? null,
     authorizerTitle: liveUser.authorizerTitle ?? null,
     mustChangePassword: liveUser.mustChangePassword,
+    isImpersonating: signedPayload.imp === true,
     customRoleId: liveUser.customRoleId ?? null,
   };
 }

@@ -873,6 +873,8 @@ export interface SessionUser {
   authorizerSlot: AuthorizerSlot | null;
   authorizerTitle: string | null;
   mustChangePassword: boolean;
+  /** Set only on sessions minted by the admin "View as tenant" ticket flow. */
+  isImpersonating?: boolean;
   /** Custom role (if any) and the display name shown for the person's role. */
   customRoleId?: string | null;
   roleLabel?: string;

@@ -1,7 +1,7 @@
-import Link from "next/link";
 import { desc } from "drizzle-orm";
 import { getControlDb, controlSchema } from "../../../lib/control/db";
 import { SignupActionButtons } from "./SignupActionButtons";
+import { AdminNav } from "../AdminNav";
 
 export const dynamic = "force-dynamic";
 
@@ -14,12 +14,8 @@ export default async function SignupsPage() {
 
   return (
     <main style={{ padding: "2rem", background: "var(--grims-bg)", minHeight: "100vh" }}>
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "1.5rem" }}>
-        <h1 style={{ fontSize: "1.5rem", fontWeight: 600 }}>Signups awaiting payment</h1>
-        <Link href="/tenants" style={{ fontSize: "0.85rem", color: "var(--grims-navy)", fontWeight: 600 }}>
-          ← Tenants
-        </Link>
-      </div>
+      <h1 style={{ fontSize: "1.5rem", fontWeight: 600, marginBottom: "1rem" }}>Signups awaiting payment</h1>
+      <AdminNav active="signups" />
       <table style={{ width: "100%", background: "var(--grims-surface)", borderRadius: "var(--radius-md)" }}>
         <thead>
           <tr style={{ textAlign: "left", borderBottom: "1px solid var(--grims-border)" }}>

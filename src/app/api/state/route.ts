@@ -17,7 +17,7 @@ export async function GET(req: NextRequest) {
     );
   }
 
-  if (user.mustChangePassword) {
+  if (user.mustChangePassword && !user.isImpersonating) {
     return NextResponse.json(
       {
         ok: false,

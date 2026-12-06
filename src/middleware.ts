@@ -110,7 +110,7 @@ export function middleware(req: NextRequest) {
       // (or a direct link to it) — prefixing it again would 404 on a path that
       // doesn't exist ("/admin-panel/admin-panel/login").
       url.pathname = pathname === "/"
-        ? "/admin-panel/tenants"
+        ? "/admin-panel"
         : pathname.startsWith("/admin-panel")
           ? pathname
           : `/admin-panel${pathname}`;

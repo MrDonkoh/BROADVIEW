@@ -6,7 +6,7 @@ export async function requireUser(req: NextRequest) {
   if (!user) {
     return { user: null, res: NextResponse.json({ ok: false, message: "Authentication required." }, { status: 401 }) };
   }
-  if (user.mustChangePassword) {
+  if (user.mustChangePassword && !user.isImpersonating) {
     return { user: null, res: NextResponse.json({ ok: false, message: "Change your temporary password first." }, { status: 403 }) };
   }
   return { user, res: null };

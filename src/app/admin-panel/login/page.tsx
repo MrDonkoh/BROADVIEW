@@ -20,7 +20,7 @@ export default function AdminLoginPage() {
       setError(data.error ?? "Login failed");
       return;
     }
-    window.location.href = "/tenants";
+    window.location.href = "/";
   }
 
   return (
