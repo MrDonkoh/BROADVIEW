@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { getControlDb, controlSchema } from "../../../lib/control/db";
 import { desc } from "drizzle-orm";
 import { TenantStatusButton } from "./TenantStatusButton";
@@ -10,7 +11,12 @@ export default async function TenantsPage() {
 
   return (
     <main style={{ padding: "2rem", background: "var(--grims-bg)", minHeight: "100vh" }}>
-      <h1 style={{ fontSize: "1.5rem", fontWeight: 600, marginBottom: "1.5rem" }}>Tenants</h1>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "1.5rem" }}>
+        <h1 style={{ fontSize: "1.5rem", fontWeight: 600 }}>Tenants</h1>
+        <Link href="/signups" style={{ fontSize: "0.85rem", color: "var(--grims-navy)", fontWeight: 600 }}>
+          Signups awaiting payment →
+        </Link>
+      </div>
       <table style={{ width: "100%", background: "var(--grims-surface)", borderRadius: "var(--radius-md)" }}>
         <thead>
           <tr style={{ textAlign: "left", borderBottom: "1px solid var(--grims-border)" }}>

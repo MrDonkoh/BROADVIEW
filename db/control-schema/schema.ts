@@ -94,6 +94,30 @@ export const provisioningJobs = pgTable("provisioning_jobs", {
   finishedAt: timestamp("finished_at", { withTimezone: true }),
 });
 
+export const pendingSignupStatusEnum = pgEnum("pending_signup_status", [
+  "awaiting_payment", // created, waiting for manual momo/bank-transfer confirmation
+  "confirmed", // admin confirmed payment and provisioned the tenant
+  "rejected", // admin declined (e.g. payment never arrived); slug freed up
+]);
+
+// A signup request made before BROADVIEW has a business-registered payment
+// processor account (Paystack/Flutterwave both require KYC). Customer pays
+// manually via momo/bank transfer quoting `reference`, then a super admin
+// confirms it in /admin-panel/signups, which provisions the real tenant.
+export const pendingSignups = pgTable("pending_signups", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  slug: text("slug").notNull().unique(),
+  orgName: text("org_name").notNull(),
+  ownerEmail: text("owner_email").notNull(),
+  planCode: text("plan_code").notNull(),
+  reference: text("reference").notNull().unique(),
+  ownerUsername: text("owner_username").notNull(),
+  ownerTemporaryPassword: text("owner_temporary_password").notNull(),
+  status: pendingSignupStatusEnum("status").notNull().default("awaiting_payment"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  confirmedAt: timestamp("confirmed_at", { withTimezone: true }),
+});
+
 export const superAdmins = pgTable("super_admins", {
   id: uuid("id").primaryKey().defaultRandom(),
   email: text("email").notNull().unique(),

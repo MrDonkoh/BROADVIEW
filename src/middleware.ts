@@ -84,19 +84,36 @@ export function middleware(req: NextRequest) {
   if (zone === "root") {
     if (isApi) return NextResponse.next();
     const url = req.nextUrl.clone();
-    url.pathname = pathname === "/" ? "/marketing" : `/marketing${pathname}`;
+    // Same double-prefix hazard as the admin zone below: a direct hit on an
+    // already-prefixed path (e.g. a bookmark or an old absolute callback URL)
+    // must not be rewritten again into "/marketing/marketing/...".
+    url.pathname = pathname === "/"
+      ? "/marketing"
+      : pathname.startsWith("/marketing")
+        ? pathname
+        : `/marketing${pathname}`;
     return NextResponse.rewrite(url);
   }
 
   if (zone === "admin") {
     if (!isApi) {
       const hasAdminSession = Boolean(req.cookies.get(ADMIN_SESSION_COOKIE)?.value);
+      // ADMIN_PUBLIC_PATHS is written in already-prefixed form ("/admin-panel/login"),
+      // since that's the literal path the redirect below sends unauthenticated
+      // visitors to and the browser then re-requests verbatim.
       const isPublic = ADMIN_PUBLIC_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`));
       if (!hasAdminSession && !isPublic && pathname !== "/") {
         return NextResponse.redirect(publicUrl(req, "/admin-panel/login"));
       }
       const url = req.nextUrl.clone();
-      url.pathname = pathname === "/" ? "/admin-panel/tenants" : `/admin-panel${pathname}`;
+      // pathname is already prefixed when it's the literal redirect target above
+      // (or a direct link to it) — prefixing it again would 404 on a path that
+      // doesn't exist ("/admin-panel/admin-panel/login").
+      url.pathname = pathname === "/"
+        ? "/admin-panel/tenants"
+        : pathname.startsWith("/admin-panel")
+          ? pathname
+          : `/admin-panel${pathname}`;
       return NextResponse.rewrite(url);
     }
     return NextResponse.next();

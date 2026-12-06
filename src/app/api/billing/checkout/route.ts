@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import crypto from "crypto";
 import { getControlDb, controlSchema } from "../../../../lib/control/db";
-import { initializeTransaction } from "../../../../lib/billing/paystack";
 
 export async function POST(req: NextRequest) {
   const body = await req.json();
@@ -43,17 +42,36 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: `Unknown plan "${planCode}"` }, { status: 400 });
   }
 
+  const [existingPending] = await controlDb
+    .select()
+    .from(controlSchema.pendingSignups)
+    .where(eq(controlSchema.pendingSignups.slug, slug))
+    .limit(1);
+  if (existingPending && existingPending.status === "awaiting_payment") {
+    return NextResponse.json({ error: `"${slug}" already has a signup awaiting payment` }, { status: 409 });
+  }
+
   const ownerUsername = "owner";
   const ownerTemporaryPassword = crypto.randomBytes(9).toString("base64url");
   const reference = `bv_${slug}_${Date.now()}`;
 
-  const transaction = await initializeTransaction({
-    email,
-    amountMinorUnits: plan.priceMinorUnits,
+  // No business-registered payment processor account yet (Paystack/Flutterwave
+  // both require KYC), so checkout doesn't charge anything here: the customer
+  // pays manually via momo/bank transfer quoting `reference`, and a super
+  // admin confirms it in /admin-panel/signups, which provisions the tenant.
+  await controlDb.insert(controlSchema.pendingSignups).values({
+    slug,
+    orgName,
+    ownerEmail: email,
+    planCode,
     reference,
-    planCode: plan.paystackPlanCode ?? undefined,
-    metadata: { slug, orgName, ownerUsername, ownerTemporaryPassword, planCode },
+    ownerUsername,
+    ownerTemporaryPassword,
   });
 
-  return NextResponse.json({ authorizationUrl: transaction.data.authorization_url });
+  return NextResponse.json({
+    reference,
+    planName: plan.name,
+    priceGhs: plan.priceMinorUnits / 100,
+  });
 }

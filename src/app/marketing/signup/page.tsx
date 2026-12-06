@@ -31,7 +31,9 @@ export default function SignupPage() {
         setError(data.error ?? "Something went wrong");
         return;
       }
-      window.location.href = data.authorizationUrl;
+      window.location.href = `/signup/success?ref=${encodeURIComponent(data.reference)}&plan=${encodeURIComponent(
+        planCode
+      )}`;
     } catch {
       setError("Could not reach the server — please try again.");
     } finally {
@@ -68,7 +70,7 @@ export default function SignupPage() {
           Start your BROADVIEW workspace
         </h1>
         <p style={{ color: "var(--grims-ink-secondary)", fontSize: "0.95rem" }}>
-          A dedicated, isolated lending workspace for your organisation. Test-mode checkout — no real charge yet.
+          A dedicated, isolated lending workspace for your organisation. Pay by MoMo or bank transfer — no card needed.
         </p>
 
         <label style={{ fontSize: "0.85rem", color: "var(--grims-ink-secondary)" }}>
@@ -172,7 +174,7 @@ export default function SignupPage() {
             opacity: submitting ? 0.7 : 1,
           }}
         >
-          {submitting ? "Starting checkout…" : "Continue to payment"}
+          {submitting ? "Submitting…" : "Get payment details"}
         </button>
       </form>
     </main>
